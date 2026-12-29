@@ -1,0 +1,30 @@
+{
+  "name": "rainline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RAINLINE - a first-person rooftop parkour game about rain. Runs in the browser.",
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "shot": "node tools/shot.mjs",
+    "bake": "node tools/bake.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "check": "node tools/check-world.mjs",
+    "routes": "node tools/routes.mjs",
+    "journey": "node tools/journey.mjs",
+    "plan": "node tools/plan.mjs",
+    "towers": "node tools/climb-towers.mjs",
+    "surf": "node tools/surf.mjs",
+    "keys": "node tools/keys.mjs",
+    "trailer": "node tools/film.mjs docs/trailer/trailer.json --out docs/trailer/take"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "6.0.1",
+    "esbuild": "0.28.2"
+  }
+}
