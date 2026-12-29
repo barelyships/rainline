@@ -1,6 +1,6 @@
 {
   "fps": 60,
-  "size": "1280x720",
+  "size": "1920x1080",
   "quality": "high",
   "crf": 18,
   "end": { "seconds": 0.9 },
@@ -44,18 +44,33 @@
             "near": 1.3
           },
           { "surf": "The Long Drink", "swing": 0.33, "beat": 2.2, "down": 0.1 },
-          { "glide": [217, 77], "to": 4.5 },
-          { "run": [[219, 85, 0.8]], "near": 2 },
-          { "run": [[221.8, 92.5, 0.75]], "near": 2, "look": [205, 67, 85] },
-          { "run": [[229.2, 102.6, 0.65]], "near": 1.6, "look": [110.5, 75, 5] },
-          { "wait": 14, "look": [110.5, 75, 5] }
+          {
+            "sweep": [
+              [205.7, 66],
+              [203.5, 71],
+              [197, 77.2],
+              [191.5, 84.5],
+              [190.6, 92],
+              [194, 100],
+              [201, 106],
+              [210, 109.5],
+              [221, 111.5],
+              [233, 112.3]
+            ],
+            "to": 2.2,
+            "look": [204, 62.5, 84],
+            "soft": 0.7
+          },
+          { "wait": 14, "look": [204, 62.5, 84] }
         ]
       },
-      "seconds": 41,
+      "seconds": 38,
       "lit": 5,
       "time": 30,
-      "ending": { "view": "title-cisterns", "at": 34, "glide": 3.6 },
-      "title": { "from": 36.1, "line": 0.606, "below": "Plays in your browser" }
+      "ending": { "view": "title-cisterns", "at": 30.5, "glide": 4.0 },
+      "title": { "from": 32.6, "line": 0.606, "below": "Plays in your browser" }
     }
-  ]
+  ],
+  "maxrate": "16M",
+  "bufsize": "32M"
 }

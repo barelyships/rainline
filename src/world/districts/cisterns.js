@@ -198,14 +198,15 @@ function reservoir(k) {
       lowLamp(k, 205 + sin(a) * 9, 0.24, 85 + cos(a) * 9, i % 3 ? 1 : 0);
     }
     // dry feet, for those who care: round stones from every side
-    for (const [ax, az, bx, bz] of [
-      [174, 88, 194, 86.4],
-      [203, 54, 205, 74],
-      [204, 116, 205, 96],
-      [236, 90, 216, 86],
+    for (const [ax, az, bx, bz, gap] of [
+      [174, 88, 194, 86.4, 6],
+      [203, 54, 205, 74, -1],
+      [204, 116, 205, 96, 3],
+      [236, 90, 216, 86, 4],
     ]) {
       const n = Math.round(Math.hypot(bx - ax, bz - az) / 2.7);
       for (let i = 0; i <= n; i++) {
+        if (i === gap) continue; // here come those who shoot out of The Long Drink and slide round the lantern
         const t = i / n;
         k.cyl(ax + (bx - ax) * t, -0.05, az + (bz - az) * t, 0.86, 0.3, { m: 'stone', c: STONE, wet: 0.8 });
         if (i % 3 === 1) lowLamp(k, ax + (bx - ax) * t + ((bz - az) / n) * 0.7, 0, az + (bz - az) * t - ((bx - ax) / n) * 0.7, i % 2);

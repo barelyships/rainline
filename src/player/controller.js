@@ -144,6 +144,7 @@ export const MOVE = {
   slideRest: 1,
   slideFriction: 2.6,
   slideDrag: 0.1,
+  slideWater: 0.7, // on a flooded roof a slide carries further
   slideTurn: 2,
   slipperyPush: 5,
   slideJump: 1.3,
@@ -938,7 +939,8 @@ export class Player {
     vel.x += MOVE.gravity * s.gy * s.gx * dt; // the slope pulls downhill
     vel.z += MOVE.gravity * s.gy * s.gz * dt;
     const before = length2(vel.x, vel.z),
-      v = Math.max(0, before - (MOVE.slideFriction * (slick ? 0.35 : 1) + MOVE.slideDrag * before) * dt);
+      grip = slick ? 0.35 : this.surf === 'water' ? MOVE.slideWater : 1,
+      v = Math.max(0, before - (MOVE.slideFriction * grip + MOVE.slideDrag * before) * dt);
     if (v < MOVE.crawl && !slippery) {
       this._setPlanar(vel.x, vel.z, v);
       this._steerOnGround(dt, MOVE.crawl);
@@ -1285,7 +1287,9 @@ export class Player {
       vel.x += (s.surfX / f) * k;
       vel.z += (s.surfZ / f) * k;
     } // off the glass into the channel: the swing goes on across it
-    const heavy = impact > MOVE.hardLanding && !soft && s.surfT <= 0,
+    // who comes in flat over a flooded roof skims across it like a stone, as at the end of the surf runs
+    const skims = length2(vel.x, vel.z) > impact && this._surfaceOf(floor.id) === 'water',
+      heavy = impact > MOVE.hardLanding && !soft && !skims && s.surfT <= 0,
       rolled = heavy && s.slideAge < MOVE.rollWindow,
       hard = heavy && !rolled;
     this._standOn(floor);

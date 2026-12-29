@@ -11,6 +11,7 @@
 //   Every lamp takes pw: 1 to wait for its district's lantern.
 import { PAL, F, ANIM } from './kit.js';
 import { qLook, vadd, vsub, vlen, vlerp, lerp } from '../core/m.js';
+import { rng } from '../core/rng.js';
 import * as signs from './signs.js';
 
 const { PI, sin, cos, abs, max, min, round, floor, sqrt, hypot, atan2 } = Math,
@@ -2830,8 +2831,9 @@ function washers(k, x, y, z, w, h, { n = max(1, round(w / 3.4)), c = PAL.lampNeu
 /**
  * Billboard on a steel frame with a catwalk in front and struts behind; (x, z) = middle of its foot, faces local +Z. sign: a name from world/signs.js.
  * Size, brightness and lamps follow the sign unless given. Climb the ladder (legs up to 4 m), run the catwalk, run through between the legs.
+ * back: a second sign for those who come from behind.
  */
-export function billboard(k, x, z, sign, { yaw = 0, w: w0, h: h0, legs = 3, lamps, c = PAL.lampNeutral, e, pw = 0 } = {}) {
+export function billboard(k, x, z, sign, { yaw = 0, w: w0, h: h0, legs = 3, lamps, c = PAL.lampNeutral, e, pw = 0, back = null } = {}) {
   const s = signOf(sign),
     [w, h] = signSize(s, w0, h0),
     n = max(2, round(w / 3.4)),
@@ -2842,7 +2844,7 @@ export function billboard(k, x, z, sign, { yaw = 0, w: w0, h: h0, legs = 3, lamp
   k.at([x, 0, z], yaw, () => {
     spread(n + 1, half * 2, (u) => {
       ibeam(k, [u, 0, -0.24], [u, top - 0.1, -0.24], 0.24, 0.16, iron({ col: true, f: POST }));
-      k.beam([u, 0.05, -2.3], [u, legs + h * 0.72, -0.36], 0.1, 0.1, iron({ col: true, f: POST }));
+      k.beam([u, 0.05, -2.3], [u, back ? legs - 0.1 : legs + h * 0.72, -0.36], 0.1, 0.1, iron({ col: true, f: POST }));
       k.detail(1, () => k.beam([u, y - 0.09, -0.3], [u, y - 0.09, 1], 0.07, 0.08, iron()));
       near(k, () => {
         for (const v of [-0.24, -2.3]) {
@@ -2869,6 +2871,19 @@ export function billboard(k, x, z, sign, { yaw = 0, w: w0, h: h0, legs = 3, lamp
     const count = lamps ?? (s.kind === 'print' ? max(1, round(w / 3.4)) : 0);
     if (count) washers(k, 0, top, 0.1, w, h, { n: count, c, reach: min(1.7, 0.5 + h * 0.2), pw });
     signLight(k, s, 0, legs, 0.12 + max(1, h * 0.35), w, h, { pw });
+    if (back)
+      k.at([0, 0, -0.52], PI, () => {
+        const b = signOf(back),
+          { rand } = k;
+        k.rand = rng(back); // dice of its own, so that nothing else in the city moves
+        k.box(0, legs, 0, w, h, 0.16, { m: 'corrugated', c: PAL.slate, grime: 1 });
+        signBox(k, back, 0, legs + 0.1, 0.09, w - 0.2, h - 0.2, 0.05, { e: BURN[b.kind], pw });
+        for (const q of [legs - 0.05, top - 0.05]) part(k, 0, q, 0.06, w + 0.12, 0.12, 0.2, edge());
+        for (const q of [-1, 1]) part(k, (q * w) / 2, legs, 0.06, 0.12, h, 0.2, edge());
+        if (b.kind === 'print') washers(k, 0, top, 0.1, w, h, { n: max(1, round(w / 3.4)), c, reach: min(1.7, 0.5 + h * 0.2), pw });
+        signLight(k, b, 0, legs, 0.12 + max(1, h * 0.35), w, h, { pw });
+        k.rand = rand;
+      });
   });
 }
 

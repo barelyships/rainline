@@ -8,6 +8,7 @@
 //                                                        rim: y, over: [x, z]: once higher than that, on towards `over`
 //   { surf: name, swing, beat }                          down a surf run
 //   { glide: [x, z], to: speed }                         slide on towards a place until slower than that
+//   { sweep: [[x, z], ...], to: speed }                  one long slide along a curve through these places. The key is held before the feet touch the water, so nothing is lost
 // Each may say where the eyes go: look: [x, y, z] for the whole leg, or glance: [{ after, for, at: [x, y, z], k: 0..1 }]. soft: how slowly the head turns, in seconds.
 //
 // The bots steer by their own eyes, and nobody looks around like that. So the whole take is rehearsed once, and the picture is filmed with a head that
@@ -97,8 +98,25 @@ export class Stunt {
     }
     if (leg.surf) {
       const q = this.surfer.step(dt);
-      if (this.surfer.done && p.grounded) this._next();
+      if (this.surfer.done && (p.grounded || this.legs[this.i + 1]?.sweep)) this._next();
       return { ...q };
+    }
+    if (leg.sweep) {
+      // steers for a point some way ahead on the curve
+      const curve = leg.sweep;
+      let best = Infinity,
+        near = 0;
+      for (let k = 0; k <= 200; k++) {
+        const [x, z] = along(curve, k / 200),
+          d = Math.hypot(x - p.pos.x, z - p.pos.z);
+        if (d < best) [best, near] = [d, k / 200];
+      }
+      const long = curve.reduce((l, c, i) => l + (i ? Math.hypot(c[0] - curve[i - 1][0], c[1] - curve[i - 1][1]) : 0), 0),
+        q = this._towards(rest(), ...along(curve, Math.min(1, near + (2 + p.speed * 0.28) / long)));
+      q.slide = true;
+      q.slideHit = this.t <= dt * 1.5;
+      if (p.grounded && this.t > 0.5 && (p.speed < (leg.to ?? 1) || near > 0.995)) this._next();
+      return q;
     }
     if (leg.glide) {
       const q = this._towards(rest(), ...leg.glide);
@@ -109,6 +127,17 @@ export class Stunt {
     }
     return rest();
   }
+}
+
+/** A place on a smooth curve through the given ones, u from 0 to 1 (Catmull-Rom). */
+function along(curve, u) {
+  const n = curve.length - 1,
+    i = Math.min(n - 1, Math.floor(u * n)),
+    t = u * n - i,
+    [a, b, c, d] = [-1, 0, 1, 2].map((k) => curve[Math.min(n, Math.max(0, i + k))]);
+  return [0, 1].map(
+    (k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t),
+  );
 }
 
 /** Plays the take once with a player of its own and writes down where the body was at every step. */
@@ -130,7 +159,9 @@ export function rehearse(make, steps) {
       leg: stunt.i,
     });
   }
-  return { log, marks: stunt.marks, failed: !!stunt.failed };
+  // whoever is suddenly somewhere else has fallen into the water and woken up on a roof
+  const lost = log.findIndex((q, i) => i && Math.hypot(q.x - log[i - 1].x, q.y - log[i - 1].y, q.z - log[i - 1].z) > 1);
+  return { log, marks: stunt.marks, failed: !!stunt.failed, lost };
 }
 
 /**

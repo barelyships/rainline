@@ -21,7 +21,7 @@
 // title: { from, line, below } (the logo rises at that second and stands in the water at that height of the picture, 0..1, with a line of text below),
 // crown (seconds until a skyscraper's crown is switched on, by name: crownOf), weather, night 0..1, lit (number of burning lanterns), time (traffic clock), ignite (seconds until a lantern is lit).
 import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
 import { args, at, browser, bundleHTML, esbuildOptions, serve } from './lib.mjs';
@@ -119,6 +119,10 @@ function prepare(o) {
       rehearsal = rehearse(() => ready(new p.constructor(g.world, kit, new g.bus.constructor())), steps),
       look = operate(rehearsal, o.take.legs, o.take.operator),
       { stunt } = ready(p);
+    if (rehearsal.failed || rehearsal.lost >= 0)
+      throw new Error(
+        `this take no longer works: it goes wrong after ${(Math.max(0, rehearsal.lost) / 120).toFixed(1)} s, leg ${rehearsal.log[Math.max(0, rehearsal.lost)].leg}. Has the city changed?`,
+      );
     let n = 0,
       off = 0;
     bot = (dt) => {
@@ -247,7 +251,7 @@ function shoot(dt, total, draw = true) {
           -Math.sin(yaw / 2) * Math.sin(pitch / 2),
           Math.cos(yaw / 2) * Math.cos(pitch / 2),
         ],
-        from = (f.left ??= { pos: [...rig.pos], quat: [...rig.quat], fov: rig.fov }),
+        from = rig, // it goes on moving, so there is no jolt: the picture takes the swing of the body along
         sign = from.quat.reduce((s, q, i) => s + q * end[i], 0) < 0 ? -1 : 1,
         q = from.quat.map((c, i) => c * (1 - k) + sign * end[i] * k),
         m = Math.hypot(...q);
@@ -450,6 +454,7 @@ for (const s of film.shots) {
   await writeFile(file(s, 'json'), JSON.stringify({ log, events }));
   await writeFile(path.join(dir, 'pieces.txt'), pieces.map(({ f }) => `file '${f}.mp4'`).join('\n'));
   await run('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'pieces.txt'), '-c', 'copy', file(s, 'mp4')]);
+  await rm(file(s, 'titled.mp4'), { force: true }); // its lettering belongs to the old pictures
   console.log(`${s.name}: ${pieces.length} pieces, ${log.length} pictures`);
 }
 
@@ -649,7 +654,22 @@ await run('ffmpeg', [
   '-filter_complex',
   `${cut};${shots.map((_, i) => `[v${i}]`).join('')}concat=n=${shots.length}:v=1:a=0,fade=t=out:st=${seconds - 0.7}:d=0.7[v];` +
     `[${shots.length}:a]volume=${film.gain ?? 5}dB,alimiter=limit=0.87:attack=4:release=90:level=disabled,afade=t=out:st=${seconds - 1.6}:d=1.6[a]`,
-  ...['-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', String(film.crf ?? 19), '-maxrate', '9M', '-bufsize', '18M', '-preset', 'medium'],
+  ...[
+    '-map',
+    '[v]',
+    '-map',
+    '[a]',
+    '-c:v',
+    'libx264',
+    '-crf',
+    String(film.crf ?? 19),
+    '-maxrate',
+    film.maxrate ?? '9M',
+    '-bufsize',
+    film.bufsize ?? '18M',
+    '-preset',
+    'medium',
+  ],
   ...['-profile:v', 'high', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-t', String(seconds), '-movflags', '+faststart', out],
 ]);
 console.log(out);

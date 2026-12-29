@@ -355,7 +355,7 @@ function signs(k, h) {
   h.southgate.roof(() => p.billboard(k, 62, -117, 'pluvia', { yaw: S, legs: 3.2, pw: 1 }));
   h.orpheum.roof(() => p.billboard(k, 38, -186.6, 'watch', { yaw: E, legs: 2.4, pw: 1 }));
   h.arcade.roof(() => p.billboard(k, 146, -141, 'umbrella', { yaw: W, w: 5, h: 11, legs: 1.6 }));
-  h.emporium.roof(() => p.billboard(k, 169, -150.6, 'dryseason', { yaw: S, legs: 2.6, pw: 1 }));
+  h.emporium.roof(() => p.billboard(k, 169, -150.6, 'dryseason', { yaw: S, legs: 2.6, pw: 1, back: 'forecast' }));
   h.skylark.roof(() => p.billboard(k, 131, -232.4, 'herons', { yaw: S, legs: 2.8, pw: 1 }));
   h.rialto.roof(() => p.billboard(k, 181, -194.4, 'cracker', { yaw: S, legs: 2.4, pw: 1 }));
   h.grand.roof(() => p.billboard(k, 206, -178, 'tea', { yaw: W, legs: 2.6, pw: 1 }));

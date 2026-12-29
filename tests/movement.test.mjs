@@ -558,6 +558,28 @@ test('slide: fits under 1.05 m, stays low until there is headroom, and boosts a 
   assert.ok(length(true) > length(false) + 0.9, `slide jump ${length(true).toFixed(2)} m, normal jump ${length(false).toFixed(2)} m`);
 });
 
+test('slide: on a flooded roof it carries further, and whoever comes in flat skims over the water', () => {
+  const roof = (s) => (k) => k.box(0, 0, 0, 80, 10, 400, { s }),
+    slid = (s) => {
+      const r = run(roof(s), { at: [0, 10, 150], seconds: 8, keys: (t) => ({ mz: t < 1.5 ? 1 : 0, slide: t > 1.5 }) })
+        .during('slide')
+        .filter((q) => q.speed > 4);
+      return r[0].z - r.at(-1).z;
+    };
+  assert.ok(slid('water') > slid('concrete') * 1.2, `${slid('water').toFixed(1)} m on water, ${slid('concrete').toFixed(1)} m on concrete`);
+  // off the end of a surf run: fast, and four metres up
+  const after = (s, vx, slide = false) => {
+    const lab = setUp(roof(s), { at: [0, 14, 150] }),
+      press = keyboard();
+    Object.assign(lab.player.vel, { x: 0, y: -10, z: -vx });
+    for (let i = 0; i < 0.5 / DT; i++) lab.player.step(DT, press({ mz: 1, slide: slide && i > 40 }));
+    return lab.player.speed;
+  };
+  assert.ok(after('concrete', 22) < 15, 'a hard landing on concrete costs half the speed');
+  assert.ok(after('water', 22, true) > 19, 'not so on water');
+  assert.ok(after('water', 6) < 5, 'but falling onto it from above is still a hard landing');
+});
+
 test('slide: slopes keep it going', () => {
   const r = run(
     (k) => {
