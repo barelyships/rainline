@@ -48,7 +48,7 @@ const run = (cmd, argv, feed) =>
 
 /** In the page: puts the game into the state a shot wants. */
 function prepare(o) {
-  const { game: g, kit, Autopilot, Runner, SurfBot, Stunt, rehearse, operate, lines } = window.__rl,
+  const { game: g, kit, Autopilot, Runner, SurfBot, Stunt, rehearse, operate, begin, lines } = window.__rl,
     p = g.player,
     w = g.weather,
     d = g.director;
@@ -110,18 +110,28 @@ function prepare(o) {
   if (o.take) {
     // one piece of play without a cut: rehearsed by a double, then played for real while an operator holds the head (see take.mjs)
     const steps = Math.ceil(o.seconds * 120) + 240,
-      ready = (q) => {
+      ready = (q, traffic, city) => {
         q.maxCharges = q.charges = o.charges ?? 3;
         q.range = 55;
-        q.teleport(...o.take.from);
-        return { player: q, stunt: new Stunt({ player: q, world: g.world, kit, legs: o.take.legs, Autopilot }) };
+        q.autoHop = true;
+        traffic.step(o.time ?? 0, null);
+        begin(q, o.take.from, traffic);
+        return { player: q, stunt: new Stunt({ player: q, world: g.world, kit: city, legs: o.take.legs, Autopilot }) };
       },
-      rehearsal = rehearse(() => ready(new p.constructor(g.world, kit, new g.bus.constructor())), steps),
+      // the double gets trains of its own, which are at the same places at the same times
+      rehearsal = rehearse(() => {
+        const city = Object.assign(Object.create(Object.getPrototypeOf(kit)), kit, { anchors: kit.anchors.filter((a) => !a.moving) }),
+          trains = new g.traffic.constructor(city, null),
+          double = new p.constructor(g.world, city, new g.bus.constructor());
+        let time = o.time ?? 0;
+        double.movers = trains.movers;
+        return { ...ready(double, trains, city), tick: () => trains.step((time += 1 / 120), double.pos) };
+      }, steps),
       look = operate(rehearsal, o.take.legs, o.take.operator),
-      { stunt } = ready(p);
+      { stunt } = ready(p, g.traffic, kit);
     if (rehearsal.failed || rehearsal.lost >= 0)
       throw new Error(
-        `this take no longer works: it goes wrong after ${(Math.max(0, rehearsal.lost) / 120).toFixed(1)} s, leg ${rehearsal.log[Math.max(0, rehearsal.lost)].leg}. Has the city changed?`,
+        `this take does not work: ${rehearsal.why ?? `lost after ${(rehearsal.lost / 120).toFixed(1)} s in leg ${rehearsal.log[Math.max(0, rehearsal.lost)].leg}`}. Has the city changed?`,
       );
     let n = 0,
       off = 0;

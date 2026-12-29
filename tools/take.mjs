@@ -1,6 +1,7 @@
 // One uninterrupted piece of play, for trailers: bots do the legs, and an operator who knows what comes next holds the head.
 //
 // A take is a list of legs that follow each other without a cut:
+//   { play: [step, step, ...], wrist }                    somebody who plays: the eyes go first and the body follows them (see actor.mjs)
 //   { wait: seconds }                                    stand and look
 //   { go: [[x, y, z], ...], style, seed }                find a way through these places (player/autopilot.js)
 //   { run: [[x, z, pace], ...], near }                   simply run from place to place, without thinking
@@ -16,6 +17,7 @@
 import { clamp, smoothstep, wrapPi } from '../src/core/m.js';
 import { noise1 } from '../src/core/rng.js';
 import { SurfBot } from './surf-bot.mjs';
+import { Actor } from './actor.mjs';
 
 export const RATE = 120; // steps per second, as in the game
 const rest = () => ({ mx: 0, mz: 0, jump: false, sprint: false, slide: false, tether: false, jumpHit: false, slideHit: false, tetherHit: false });
@@ -38,6 +40,7 @@ export class Stunt {
       return;
     }
     this.marks.push({ i: this.i, from: this.n });
+    if (leg.play) this.actor = new Actor(this.p, this.world, leg.play, leg);
     if (leg.go) {
       this.pilot = new this.Autopilot(this.p, this.world, this.kit, { style: leg.style ?? 0.5, seed: leg.seed ?? 1, tether: leg.tether ?? true });
       this.pilot.follow(leg.go, { radius: leg.radius ?? 2.5 });
@@ -65,6 +68,15 @@ export class Stunt {
     if (leg.wait != null) {
       if (this.t >= leg.wait) this._next();
       return rest();
+    }
+    if (leg.play) {
+      const q = { ...this.actor.step(dt) };
+      if (this.actor.failed) {
+        this.failed = true;
+        this.why ??= `leg ${this.i}, ${this.actor.why}`;
+      }
+      if (this.actor.done || this.actor.failed) this._next();
+      return q;
     }
     if (leg.go) {
       const q = this.pilot.step(dt);
@@ -140,11 +152,28 @@ function along(curve, u) {
   );
 }
 
+/** Puts a player where a take begins: [x, y, z, yaw], { at: [x, y, z], yaw, vel }, or on the roof of a moving train: { car, side, along, run }. */
+export function begin(p, from, traffic) {
+  if (Array.isArray(from)) return p.teleport(...from);
+  let { at, yaw = 0, vel = [0, 0, 0] } = from;
+  if (from.car != null) {
+    const { p: c, h, v, car } = traffic.movers[from.car],
+      [dx, , dz] = car.dir,
+      { side = 0, along = 0, run = 0 } = from;
+    at = [c[0] + dx * along - dz * side, c[1] + h[1], c[2] + dz * along + dx * side];
+    yaw = Math.atan2(-dx, -dz) + (from.turn ?? 0);
+    vel = [v[0] + dx * run, 0, v[2] + dz * run];
+  }
+  p.teleport(...at, yaw);
+  [p.vel.x, p.vel.y, p.vel.z] = vel;
+}
+
 /** Plays the take once with a player of its own and writes down where the body was at every step. */
 export function rehearse(make, steps) {
-  const { player: p, stunt } = make(),
+  const { player: p, stunt, tick } = make(),
     log = [];
   for (let i = 0; i < steps; i++) {
+    tick?.(); // the trains
     p.step(1 / RATE, stunt.step(1 / RATE));
     log.push({
       x: p.pos.x,
@@ -161,7 +190,7 @@ export function rehearse(make, steps) {
   }
   // whoever is suddenly somewhere else has fallen into the water and woken up on a roof
   const lost = log.findIndex((q, i) => i && Math.hypot(q.x - log[i - 1].x, q.y - log[i - 1].y, q.z - log[i - 1].z) > 1);
-  return { log, marks: stunt.marks, failed: !!stunt.failed, lost };
+  return { log, marks: stunt.marks, failed: !!stunt.failed, why: stunt.why, lost };
 }
 
 /**
@@ -180,7 +209,9 @@ export function operate({ log, marks }, legs, { ahead = 0.8, soft = 0.34, limit 
       f = log[Math.min(n - 1, i + J)],
       leg = legs[q.leg] ?? legs.at(-1),
       flat = Math.hypot(f.x - q.x, f.z - q.z);
-    if (leg.look) last = to(q, leg.look);
+    if (leg.play)
+      last = [q.yaw, q.pitch]; // these eyes know what they are doing
+    else if (leg.look) last = to(q, leg.look);
     else if (flat > Math.max(1.5, 0.5 * Math.abs(f.y - q.y)))
       last = [Math.atan2(q.x - f.x, q.z - f.z), clamp(Math.atan2(f.y - q.y, Math.max(flat, 4)) * 0.6 - (leg.down ?? 0.06), -0.55, 0.6)];
     yaw[i] = i ? yaw[i - 1] + wrapPi(last[0] - yaw[i - 1]) : last[0]; // on and on, without a jump at 180°
@@ -200,7 +231,13 @@ export function operate({ log, marks }, legs, { ahead = 0.8, soft = 0.34, limit 
       }
     }
   // a soft neck: every angle is the average of what was and what will be, weighted like a bell, and the wider the bell, the slower the turn
-  const width = Float64Array.from(log, (q) => (legs[q.leg] ?? legs.at(-1)).soft ?? soft);
+  const width = bell(
+    Float64Array.from(log, (q) => {
+      const leg = legs[q.leg] ?? legs.at(-1);
+      return leg.soft ?? (leg.play ? 0.08 : soft);
+    }),
+    new Float64Array(n).fill(0.25),
+  );
   let y = yaw,
     p = pitch;
   for (let pass = 0; pass < 8; pass++) {

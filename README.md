@@ -2,6 +2,11 @@
 
 **A rooftop parkour game about rain. It runs in a browser tab: one HTML file, no downloads, no assets.**
 
+### [▶ Play it in your browser](https://barelyships.github.io/browsergametest/)
+
+Or download `rainline.html` from the [latest release](https://github.com/barelyships/browsergametest/releases/latest) and open it: it is the whole game, and it needs no internet.
+A computer with a graphics card, a mouse and headphones are what it was made for.
+
 ![The Reservoir, with the lantern, the Ring Line and the Spire standing upside down in it](docs/images/reservoir.jpg)
 
 New York, some time in the 2080s. It has been raining for eleven years, the streets are canals, and life has moved up to the roofs.
