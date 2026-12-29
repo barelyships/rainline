@@ -4,11 +4,11 @@
 // same run. Everything you see or hear is a view of that state, updated once per drawn frame.
 import './ui/style.css';
 import { Bus } from './core/events.js';
-import { Settings } from './core/settings.js';
+import { Settings, hasProgress } from './core/settings.js';
 import { Input } from './core/input.js';
 import { clamp, damp, lerp, qLook, qEuler, vsub } from './core/m.js';
 import { Kit } from './world/kit.js';
-import { build as buildCity } from './world/city.js';
+import { building } from './world/city.js';
 import { CollisionWorld } from './world/collision.js';
 import { Player } from './player/controller.js';
 import { CameraRig } from './player/camera.js';
@@ -64,7 +64,13 @@ class Game {
           c.port1.close();
           r();
         };
-        requestAnimationFrame(() => c.port2.postMessage(0));
+        // a tab in the background gets no animation frames, but it can load all the same
+        const go = () => c.port2.postMessage(0);
+        if (document.hidden) go();
+        else {
+          requestAnimationFrame(go);
+          setTimeout(go, 300); // whoever leaves in the meantime gets no frame any more
+        }
       });
     };
     await tick(0.04, 'Filling the streets');
@@ -77,7 +83,9 @@ class Game {
     addEventListener('resize', () => this.resize());
 
     const kit = (this.kit = new Kit());
-    buildCity(kit, { only: manual ? query.get('only')?.split(',') : null }); // tools may build single areas; the rest is then plain massing
+    let p = 0.04;
+    // tools may build single areas; the rest is then plain massing
+    for (const _ of building(kit, { only: manual ? query.get('only')?.split(',') : null })) await tick((p += 0.006));
     await tick(0.12, 'Hanging the bridges');
     this.world = new CollisionWorld(kit.colliders);
     this.traffic = new Traffic(kit, this.bus);
@@ -120,6 +128,7 @@ class Game {
   resize() {
     this.renderer.resize(innerWidth, innerHeight, devicePixelRatio || 1);
     this.auto?.reset();
+    if (this.auto?.on) this.auto.start();
   }
 
   // ---- what the interface can ask for ---------------------------------------------------------------------------------
@@ -146,6 +155,7 @@ class Game {
         this.renderer.scale = 1;
         this.renderer.setQuality(name === 'auto' ? guessQuality(this.renderer.gl.getContext()) : name);
         this.auto.reset();
+        if (this.auto.on) this.auto.start();
       },
     };
   }
@@ -161,8 +171,8 @@ class Game {
       if (action === 'respawn' && this.mode === 'play') this.player.respawn();
       if (action === 'photo' && (this.mode === 'play' || this.mode === 'pause')) this.takePhoto(true);
       if (action === 'mute') {
-        this.loud ??= settings.master || 0.9;
-        settings.set('master', settings.master > 0 ? 0 : this.loud);
+        if (settings.master > 0) this.loud = settings.master;
+        settings.set('master', settings.master > 0 ? 0 : (this.loud ?? 0.9));
       }
     });
     bus.on('splash', () => {
@@ -186,7 +196,7 @@ class Game {
       e.preventDefault();
       this.lost = true;
       this.input.end();
-      this.director.save();
+      if (this.mode !== 'title' && this.mode !== 'loading') this.director.save(); // before that it knows nothing worth saving
       this.ui.fail('The graphics card took a break. Reload the page to carry on; your lanterns are safe.');
     });
     document.addEventListener('visibilitychange', () => {
@@ -214,11 +224,12 @@ class Game {
   async play(fromTitle) {
     if (fromTitle) {
       const { progress } = this.settings,
-        going = !this.fresh && progress.lanterns.length > 0;
+        going = !this.fresh && hasProgress(progress);
       this.fresh = false;
       this.director.reset();
       this.moments.reset();
       if (going) this.director.load(progress);
+      this.effects.notes.reset(this.director.notes.filter((n) => n.found).map((n) => n.id));
       const s = this.kit.spawns.find((q) => q.id === 'start') ?? { p: [0, 60, 200], yaw: 0 };
       this.player.teleport(...s.p, s.yaw);
       this.director.begin(!going);
@@ -310,6 +321,7 @@ class Game {
     } else if (mode === 'photo') this.fly(dt, look);
     if (mode === 'title') this.traffic.step((this.trafficTime = (this.trafficTime ?? 0) + dt), null);
     if (mode !== 'pause') this.weather.update(dt);
+    else this.weather.blow(dt); // the rain goes on falling behind the menu, so the wind has to go on carrying it
     if (mode === 'play') this.climate.announce(dt, p.pos.x, p.pos.z);
     this.alpha = this.acc / STEP;
     this.rig.update(alive ? dt : 0, this.alpha);
@@ -399,6 +411,7 @@ class Game {
       fade: this.fade,
       cine: this.film(real),
     });
+    const frozen = mode === 'pause' || mode === 'photo';
     this.audio.update(
       real,
       (this.heard = {
@@ -406,11 +419,15 @@ class Game {
         player: p,
         cover: d.cover,
         height: v.pos[1],
-        vehicles: this.traffic.sounds(p.pos),
+        vehicles: frozen ? null : this.traffic.sounds(p.pos),
+        carry: p.carried, // the speed of the train somebody stands on
+        roof: d.roof,
         lanterns: d.count,
         above: d.above,
-        underwater: Math.max(p.drowning, (1 - this.moments.pace) * 0.6), // slow motion sounds as if heard through water
+        underwater: p.drowning,
+        slow: mode === 'play' || mode === 'ending' ? (1 - this.moments.pace) * 0.6 : 0, // slow motion is muffled as well
         paused: mode === 'pause',
+        frozen, // the world stands still, and so does everything that moves in it
         title: mode === 'title' || mode === 'loading',
         night: w.night,
         ending: d.ending,
@@ -424,6 +441,7 @@ class Game {
       charges: p.charges,
       maxCharges: p.maxCharges,
       speed: p.speed,
+      sprint: p.sprinting,
       flow: p.flow,
       objective: this.objective(v),
       lanterns: d.lanterns,
@@ -518,6 +536,7 @@ async function attachTools() {
           Autopilot,
           ...(await import('../tools/runner.mjs')),
           ...(await import('../tools/surf-bot.mjs')),
+          ...(await import('../tools/take.mjs')),
           lines: await import('./world/districts/lines.js'),
         }
       : {};

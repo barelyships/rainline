@@ -19,7 +19,7 @@ vec3 below(vec3 d) {
   vec2 az = normalize(d.xz + vec2(1e-5));
   float w = saturate(dot(az, uWarmDir) * 0.5 + 0.5), core = pow(w, 2.2) * (0.18 + 0.82 * low);
   vec3 c = mix(uZen * 0.42, uHor * 0.45, low * low);
-  vec2 drift = uWind * uTime * 0.0011, p = d.xz / (y + 0.19);
+  vec2 drift = uDrift * 0.0011, p = d.xz / (y + 0.19);
   float a = fbm(p * 0.050 + drift), b = fbm(p * 0.118 + drift * 1.7 + a * 0.25 + 0.4), e = fbm(p * 0.31 + drift * 2.6 + b * 0.12 + 0.8);
   float body = (a - 0.5) * 0.95 + (b - 0.5) * 0.75 + (e - 0.5) * 0.28 + 0.55, cover = uSkyP.x;
   float dens = smoothstep(0.90 - cover * 0.86, 1.10 - cover * 0.62, body);

@@ -3,7 +3,7 @@
 
 import { clamp, damp, smoothstep } from '../core/m.js';
 import { F } from '../world/kit.js';
-import { LETTER, LANTERNS, UPGRADES, CROWNS, SPIRE, ENDING, ENDING_AFTER, NOTES } from './story.js';
+import { FIRST, LETTER, LANTERNS, UPGRADES, CROWNS, SPIRE, ENDING, ENDING_AFTER, NOTES } from './story.js';
 
 export const ORDER = ['saltmarket', 'gantries', 'glasshouse', 'lanternway', 'cisterns'];
 const REACH = 3.2; // how close to the lens counts as touching it
@@ -179,7 +179,7 @@ export class Director {
       }
     } // slightly prefer the intended order
     if (best) this._goal({ id: best.id, text: LANTERNS[best.id].goal, p: best.p, color: best.color });
-    else this._goal({ id: 'spire', text: SPIRE.goal, p: [0, TOP, 0], color: 0xffd2a6 });
+    else this._goal({ id: 'spire', text: SPIRE.goal, p: [0, TOP, 0], lead: [0, 90, 19], color: 0xffd2a6 }); // lead: the foot of the wind in the south face, as far as the swift can show the way
   }
   _goal(g) {
     if (g?.id === this.goal?.id) return;
@@ -199,7 +199,7 @@ export class Director {
     this._goal(null);
     this._mood();
     this.weather.auto = null;
-    const told = this.tell(story.say, 3.2);
+    const told = this.tell(n === 1 ? [...story.say, FIRST] : story.say, 3.2);
     this.later(4.5, () => this.weather.set(story.weather, 11));
     this.later(2.4, () => {
       const c = this._equip();
@@ -341,6 +341,11 @@ export class Director {
     const want = smoothstep(CLOUD[0] + 25, CLOUD[1] + 6, y);
     this.above = damp(this.above, want, want > this.above ? 1.6 : 3, dt);
     if (Math.abs(this.above - want) < 0.002) this.above = want;
+    if (this.finished && !this.weather.auto && y < CLOUD[0]) {
+      // back down after the ending: it still rains there, and the weather changes again
+      this.weather.set('steady', 20);
+      this._free();
+    }
     if (this.count < 5 || this.finished) return;
     if (this.spire < 1 && y > 110 && Math.hypot(p.pos.x, p.pos.z) < 60) {
       this.spire = 1;
@@ -415,6 +420,7 @@ export class Director {
       const p = this.player.pos,
         h = this.world?.raycast(p.x, p.y + 1.7, p.z, 0, 1, 0, 9);
       this.coverWant = h ? clamp(1.25 - h.t / 9) : 0;
+      this.roof = h?.col?.s ?? null; // glass, metal, cloth: the rain drums differently on each
     }
     this.cover = damp(this.cover, this.coverWant, 5, dt);
   }

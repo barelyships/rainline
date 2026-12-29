@@ -1,171 +1,83 @@
 {
- "fps": 24,
- "size": "1280x720",
- "quality": "high",
- "shots": [
-  {
-   "name": "01-neon",
-   "surf": "Neon Gutter",
-   "at": 0.02,
-   "speed": 17,
-   "swing": 0.5,
-   "beat": 1.9,
-   "seconds": 4.6,
-   "lit": 5,
-   "fov": 86,
-   "time": 30
-  },
-  {
-   "name": "02-mirror",
-   "view": "title-cisterns",
-   "drift": [
-    1.5,
-    0.1,
-    0.8
-   ],
-   "seconds": 2.4,
-   "lit": 5,
-   "time": 44
-  },
-  {
-   "name": "03-run",
-   "spawn": "start",
-   "line": "FIRST_LIGHT",
-   "skip": 1.6,
-   "seconds": 6.2,
-   "lit": 5,
-   "fov": 80,
-   "time": 12
-  },
-  {
-   "name": "04-bridge",
-   "view": "bridge",
-   "drift": [
-    0,
-    0.25,
-    3.2
-   ],
-   "seconds": 2.5,
-   "lit": 5
-  },
-  {
-   "name": "05-cable",
-   "hold": [
-    180,
-    88.9,
-    237.55,
-    1.57
-   ],
-   "keys": {
-    "mz": 1,
-    "sprint": true
-   },
-   "aimZ": 237.55,
-   "pitch": -0.2,
-   "seconds": 2.6,
-   "lit": 5,
-   "fov": 84,
-   "aimX": -8
-  },
-  {
-   "name": "06-meadow",
-   "view": "title-meadow",
-   "drift": [
-    1.8,
-    0.3,
-    1.0
-   ],
-   "seconds": 2.8,
-   "lit": 5,
-   "weather": "drizzle"
-  },
-  {
-   "name": "07-climb",
-   "hold": [
-    191.2,
-    64,
-    243.85,
-    1.5708
-   ],
-   "keys": {
-    "mz": 1
-   },
-   "pitch": 0.62,
-   "seconds": 2.4,
-   "lit": 5,
-   "fov": 86
-  },
-  {
-   "name": "08-crown",
-   "pos": [
-    -150,
-    67.6,
-    -166
-   ],
-   "look": [
-    -219,
-    122,
-    -192
-   ],
-   "crownOf": "The Honeycomb",
-   "crown": 0.25,
-   "drift": [
-    1.4,
-    0.3,
-    1.2
-   ],
-   "seconds": 3.2,
-   "lit": 5,
-   "fov": 70
-  },
-  {
-   "name": "09-spiral",
-   "surf": "The Helter Skelter",
-   "at": 0.3,
-   "speed": 20,
-   "swing": 0.55,
-   "beat": 1.7,
-   "seconds": 5.0,
-   "lit": 5,
-   "fov": 88
-  },
-  {
-   "name": "10-tether",
-   "path": "meadow-far",
-   "skip": 0.4,
-   "seconds": 3.8,
-   "lit": 5,
-   "fov": 84,
-   "charges": 3,
-   "time": 20
-  },
-  {
-   "name": "11-lantern",
-   "view": "lantern",
-   "ignite": 0.05,
-   "drift": [
-    0.7,
-    0.1,
-    0.5
-   ],
-   "seconds": 4.4,
-   "lit": 0,
-   "night": 0.45
-  },
-  {
-   "name": "12-dive",
-   "surf": "The Long Drink",
-   "at": 0.3,
-   "speed": 18,
-   "swing": 0.4,
-   "beat": 2.2,
-   "seconds": 5.8,
-   "lit": 5,
-   "fov": 86,
-   "slideOut": true
-  }
- ],
- "end": {
-  "seconds": 3.2
- }
+  "fps": 24,
+  "size": "1280x720",
+  "quality": "high",
+  "shots": [
+    {
+      "name": "01-neon",
+      "surf": "Neon Gutter",
+      "at": 0.02,
+      "speed": 17,
+      "swing": 0.5,
+      "beat": 1.9,
+      "seconds": 4.6,
+      "lit": 5,
+      "fov": 86,
+      "time": 30,
+      "trim": 0.4
+    },
+    { "name": "02-mirror", "view": "title-cisterns", "drift": [1.5, 0.1, 0.8], "seconds": 2.4, "lit": 5, "time": 44 },
+    { "name": "03-run", "spawn": "start", "line": "FIRST_LIGHT", "skip": 1.6, "seconds": 6.2, "lit": 5, "fov": 80, "time": 12 },
+    { "name": "04-bridge", "view": "bridge", "drift": [0, 0.25, 3.2], "seconds": 2.5, "lit": 5 },
+    {
+      "name": "05-cable",
+      "hold": [180, 88.9, 237.55, 1.57],
+      "keys": { "mz": 1, "sprint": true },
+      "aimZ": 237.55,
+      "pitch": -0.2,
+      "seconds": 2.6,
+      "lit": 5,
+      "fov": 84,
+      "aimX": -8
+    },
+    { "name": "06-meadow", "view": "title-meadow", "drift": [1.8, 0.3, 1.0], "seconds": 2.8, "lit": 5, "weather": "drizzle" },
+    {
+      "name": "07-climb",
+      "hold": [-90.01, 184.64, 93.2, 0.7609],
+      "keys": { "mz": 1 },
+      "pitch": 0.45,
+      "glance": [0.95, 1.0, -1.2, -0.06],
+      "seconds": 3.4,
+      "lit": 5,
+      "fov": 84,
+      "skip": 0.15
+    },
+    {
+      "name": "08-crown",
+      "pos": [-150, 128, -150],
+      "look": [-214, 166, -197],
+      "crownOf": "The Honeycomb",
+      "crown": 0.3,
+      "drift": [1.6, 0.5, 1.4],
+      "seconds": 4.4,
+      "lit": 5,
+      "fov": 62,
+      "trim": 0.05
+    },
+    { "name": "09-spiral", "surf": "The Helter Skelter", "at": 0.3, "speed": 20, "swing": 0.55, "beat": 1.7, "seconds": 5.0, "lit": 5, "fov": 88 },
+    { "name": "10-tether", "path": "meadow-far", "skip": 0.4, "seconds": 3.8, "lit": 5, "fov": 84, "charges": 3, "time": 20 },
+    { "name": "11-lantern", "view": "lantern", "ignite": 0.05, "drift": [0.7, 0.1, 0.5], "seconds": 4.4, "lit": 0, "night": 0.45 },
+    {
+      "name": "12-dive",
+      "surf": "The Long Drink",
+      "at": 0.3,
+      "speed": 18,
+      "swing": 0.4,
+      "beat": 2.2,
+      "seconds": 5.8,
+      "lit": 5,
+      "fov": 86,
+      "slideOut": true
+    },
+    {
+      "name": "13-title",
+      "view": "title-cisterns",
+      "drift": [-1.2, 0.12, 1.2],
+      "seconds": 4.4,
+      "lit": 5,
+      "time": 71,
+      "title": { "from": 0.45, "line": 0.606, "below": "Plays in your browser" }
+    }
+  ],
+  "end": { "seconds": 0.9 }
 }

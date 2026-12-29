@@ -2,12 +2,11 @@
 
 import { NOTES } from '../game/story.js';
 import { keyLabel } from '../core/input.js';
+import { hasProgress } from '../core/settings.js';
 import { h, css, fill } from './dom.js';
 import { menu } from './menu.js';
 import { choice } from './settings.js';
 import { clock } from './format.js';
-
-export const hasProgress = ({ lanterns, notes, finished }) => finished || lanterns.length > 0 || notes.length > 0;
 
 /** A row of dots, one per lantern. */
 export const lampRow = (lanterns) => lanterns.map(({ color, lit }) => h(lit ? 'i.lit' : 'i', { style: `--c: ${css(color)}` }));
@@ -15,13 +14,14 @@ export const lampRow = (lanterns) => lanterns.map(({ color, lit }) => h(lit ? 'i
 /** The title and pause menus depend on the save, so they are rebuilt every time they open. */
 export function titleMenu({ settings, lanterns = [], open, start }) {
   const known = hasProgress(settings.progress);
+  const saved = lanterns.map((l) => ({ ...l, lit: settings.progress.lanterns.includes(l.id) })); // the city on the title screen has not heard of the save yet
   const entries = menu('across', [
     [known ? 'Continue' : 'Begin', start],
     known && ['Start over', () => open('sure')],
     ['Settings', () => open('settings')],
     ['Controls', () => open('controls')],
   ]);
-  return known ? [entries, h('div.lamps.on', { 'aria-hidden': 'true' }, ...lampRow(lanterns))] : [entries];
+  return known ? [entries, h('div.lamps.on', { 'aria-hidden': 'true' }, ...lampRow(saved))] : [entries];
 }
 
 export function pauseMenu({ actions, settings, open }) {

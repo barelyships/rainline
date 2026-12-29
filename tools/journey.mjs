@@ -55,36 +55,76 @@ player.teleport(...start.p, start.yaw);
 director.begin(true);
 const reversed = (name) => [...kit.paths[name]].reverse(),
   way = (...parts) => parts.flat();
+/** The steps of the spiral stair round a lantern tower, from the lowest to the gallery. */
+function stairOf({ p: [x, y, z] }) {
+  const steps = new Map();
+  for (let h = y - 7; h < y - 1.5; h += 0.13)
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 90) * Math.PI * 2,
+        at = [x + Math.sin(a) * 3.1, z + Math.cos(a) * 3.1],
+        g = world.ground(...at, h, 0.14);
+      if (g && g.y > y - 6.9) steps.set(g.y.toFixed(2), [...(steps.get(g.y.toFixed(2)) ?? []), [at[0], g.y, at[1]]]);
+    }
+  const way = [...steps.values()]
+      .filter((q) => q.length < 14) // not the roof below
+      .sort((a, b) => a[0][1] - b[0][1])
+      .map((q) => q[Math.floor(q.length / 2)])
+      .reduceRight((way, q) => (!way.length || Math.hypot(q[0] - way[0][0], q[2] - way[0][2]) < 1.2 ? [q, ...way] : way), []), // from the top down, without the footholds on the other side
+    [a, b] = way.slice(-2).map((q) => Math.atan2(q[0] - x, q[2] - z)),
+    turn = Math.atan2(Math.sin(b - a), Math.cos(b - a)),
+    top = (r) => [x + Math.sin(b + turn) * r, y - 1.6, z + Math.cos(b + turn) * r];
+  return [...way, top(3.4), top(2.25)]; // the landing, and through the gap in the railing
+}
+/** Straight to a place, without thinking. */
+function walk([x, , z], seconds) {
+  for (const end = t + seconds; t < end;) {
+    const dx = x - player.pos.x,
+      dz = z - player.pos.z;
+    if (Math.hypot(dx, dz) < 0.6) return;
+    player.yaw = Math.atan2(-dx, -dz);
+    step({ mx: 0, mz: 0.8, jump: false, slide: false, tether: false, jumpHit: false, slideHit: false, tetherHit: false });
+  }
+}
 const LEGS = [
   // the ways a player would find by following the swift
   ['saltmarket', kit.paths['first-light']],
   [
     'gantries',
-    way(kit.paths['saltmarket-gantries'], kit.paths['gantries-saltmarket'], [
-      [-187, 78, 80],
-      [-203, 83.5, 79],
-    ]),
+    way(kit.paths['saltmarket-gantries'], kit.paths['gantries-saltmarket'], [[-190, 63.3, 84.4]]),
+    () => {
+      // the red ladder in the opening, up to the deck
+      walk([-192, 0, 84.3], 3);
+      player.yaw = Math.PI;
+      for (const end = t + 9; t < end && !(player.grounded && player.pos.y > 77.9);)
+        step({ mx: 0, mz: 1, jump: false, slide: false, tether: false, jumpHit: false, slideHit: false, tetherHit: false });
+    },
   ],
   ['glasshouse', way(reversed('gantries-glasshouse'), kit.paths['glasshouse-gantries'], [[-140, 70.5, -181]])],
   ['lanternway', way(reversed('glasshouse-lanternway'), kit.paths['lanternway-glasshouse'], [[139, 67.5, -180]])],
   ['cisterns', way(reversed('lanternway-cisterns'), kit.paths['cisterns-lanternway'], [[205, 63.5, 82]])],
 ];
-for (const [id, pts] of LEGS) {
+for (const [id, pts, then] of LEGS) {
   const bot = new Autopilot(player, world, kit, { style: 0.4, seed: 3 }),
     lantern = director.lanterns.find((l) => l.id === id),
     from = t,
     was = falls;
+  let stair = null;
   bot.follow(pts, { timeout: 90 });
+  if (then) {
+    while (!bot.done && !bot.failed) step(bot.step(DT));
+    then();
+  }
   while (!lantern.lit && t - from < 240) {
-    if (bot.done || bot.failed)
-      bot.follow(
-        [
-          [lantern.p[0], lantern.p[1] - 1.5, lantern.p[2] + 2.4],
-          [lantern.p[0] + 2.4, lantern.p[1] - 1.5, lantern.p[2]],
-        ],
-        { timeout: 40 },
-      );
-    step(bot.step(DT));
+    if ((bot.done || bot.failed) && stair) walk(stair.shift(), 1.5);
+    else {
+      if ((bot.done || bot.failed) && !stair) {
+        stair = stairOf(lantern);
+        bot.follow([stair[0]], { timeout: 40, radius: 1.2 });
+      }
+      step(bot.step(DT));
+      continue;
+    }
+    if (!stair.length) stair = null; // missed it: once more from the foot
   }
   if (!lantern.lit) {
     tell(`FAILED to light ${id}; stuck at ${[player.pos.x, player.pos.y, player.pos.z].map((v) => v.toFixed(1))}`);

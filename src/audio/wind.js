@@ -16,6 +16,7 @@ export class Wind {
     this.time = 0;
     this.turn = 0; // how fast the head is turning, smoothed, right is positive
     this.lastYaw = null;
+    this.flap = this.buzz = 0;
   }
 
   async prepare() {
@@ -54,7 +55,7 @@ export class Wind {
   update(dt, s) {
     this.time += dt;
     this._outside(this.time, s);
-    this._inYourEars(dt, this.time, s.player);
+    this._inYourEars(dt, this.time, s.player, s);
   }
 
   /** The wind speed already contains the gusts. Up high there is more of it and nothing in its way. */
@@ -76,9 +77,13 @@ export class Wind {
   }
 
   /** Nothing below a jog, a thrill at 25 m/s, and it flutters faster the faster you go. */
-  _inYourEars(dt, t, { vel, yaw }) {
-    const fast = clamp((Math.hypot(vel.x, vel.y, vel.z) - 6.5) / 18.5, 0, 1.25);
-    const flutter = 1 + 0.45 * noise1(t * (3 + 7 * fast), 81) + 0.3 * noise1(t * (8 + 12 * fast), 82),
+  _inYourEars(dt, t, { vel, yaw }, { frozen, carry }) {
+    const [cx, cy, cz] = carry ?? [0, 0, 0], // on the roof of a train the wind blows as well, only not quite as hard as in free fall
+      blow = Math.hypot(vel.x + 0.6 * cx, vel.y + 0.6 * cy, vel.z + 0.6 * cz),
+      fast = frozen ? 0 : clamp((blow - 6.5) / 18.5, 0, 1.25);
+    this.flap += dt * (3 + 7 * fast); // added up: time multiplied by a changing speed would leap about
+    this.buzz += dt * (8 + 12 * fast);
+    const flutter = 1 + 0.45 * noise1(this.flap, 81) + 0.3 * noise1(this.buzz, 82),
       softer = 0.5 + 0.5 * flutter;
     this.rush.deep.level(1.35 * fast ** 1.2 * flutter, 0.1);
     this.rush.body.level(0.62 * fast ** 1.3 * softer, 0.14);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Bus } from '../src/core/events.js';
 import { Weather } from '../src/game/weather.js';
 import { Director, ORDER, TOP, inWords } from '../src/game/director.js';
+import { hasProgress } from '../src/core/settings.js';
 
 const DT = 1 / 60;
 function setup() {
@@ -229,4 +230,42 @@ test('a surf run stops the time, keeps the best, and forgets a ride that ends on
   assert.equal(runs[0].first, true);
   assert.equal(runs[2].best, runs[1].time);
   assert.equal(s.settings.progress.runs['Test run'], runs[1].time);
+});
+
+test('whoever goes back down after the ending gets the rain back', () => {
+  const s = setup();
+  s.d.load({ lanterns: ORDER, notes: [] });
+  s.d.begin(false);
+  for (const y of [120, 240, 300, TOP]) {
+    s.to(0, y, 0);
+    s.run(8);
+  }
+  s.run(40);
+  assert.ok(s.d.finished);
+  assert.equal(s.weather.rain, 0, 'dry above the clouds');
+  s.to(300, 60, 0);
+  s.run(30);
+  assert.ok(s.weather.rain > 0.2, `raining again: ${s.weather.rain.toFixed(2)}`);
+  assert.ok(s.weather.auto, 'and the weather goes on changing');
+});
+
+test('a note or a crown is enough to have something to continue', () => {
+  const none = { lanterns: [], notes: [], crowns: [], finished: false };
+  assert.ok(!hasProgress(none));
+  for (const some of [{ lanterns: ['gantries'] }, { notes: ['s1'] }, { crowns: ['Needle'] }, { finished: true }])
+    assert.ok(hasProgress({ ...none, ...some }));
+  const s = setup();
+  s.d.load({ lanterns: [], notes: ['s1'], crowns: ['Needle'] });
+  s.d.save();
+  assert.deepEqual([s.settings.progress.notes, s.settings.progress.crowns], [['s1'], ['Needle']]);
+});
+
+test('only the first lantern says how many are left', () => {
+  const s = setup();
+  s.d.load({ lanterns: ORDER.slice(1), notes: [] });
+  s.d.begin(false);
+  s.to(0, 59, 0.5);
+  s.run(30);
+  assert.equal(s.d.count, 5);
+  assert.ok(!s.log.some(([n, e]) => n === 'say' && /^Four more/.test(e.text)));
 });

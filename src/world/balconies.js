@@ -44,7 +44,7 @@ function gallery(k, o, y, { pw = 0 } = {}) {
 }
 
 /** A ladder between two points, painted in the red that marks a good line. Climbing it costs no grip. */
-function ladder(k, a, b, side) {
+export function ladder(k, a, b, side) {
   const y = vnorm(vsub(b, a)),
     L = vlen(vsub(b, a)),
     c = [0, 1, 2].map((i) => (a[i] + b[i]) / 2),

@@ -332,11 +332,11 @@ function hiddenGarden(k, b) {
   });
 }
 
-/** The new city, one tower at each corner of the bowl. */
+/** The new city, one tower at each corner of the bowl: far enough inside the bends of the Ring Line that a train, and whoever rides on its roof, gets past (tests/trains.test.mjs). */
 function towers(k) {
   fut.supertall(k, {
-    x: -95,
-    z: -77,
+    x: -92,
+    z: -74,
     w: 21,
     d: 20,
     top: 214,
@@ -346,12 +346,12 @@ function towers(k) {
     pw: 0,
     name: 'The Barber Pole',
     base: 60,
-    door: { side: 'e', gap: 6.5 },
+    door: { side: 'e', gap: 3.5 },
     first: 0,
   });
   fut.supertall(k, {
-    x: 95,
-    z: -76,
+    x: 92,
+    z: -73,
     w: 21,
     d: 21,
     top: 236,
@@ -361,13 +361,13 @@ function towers(k) {
     pw: 0,
     name: 'Meridian House',
     base: 58,
-    door: { side: 'w', gap: 6.5 },
+    door: { side: 'w', gap: 3.5 },
     first: 0,
     free: [[68.7, 2]],
   });
   fut.supertall(k, {
-    x: 95,
-    z: 96,
+    x: 91,
+    z: 92,
     w: 21,
     d: 21,
     top: 198,
@@ -377,7 +377,7 @@ function towers(k) {
     pw: 0,
     name: 'The Wind Harp',
     base: 54,
-    door: { side: 'n', gap: 10.5 },
+    door: { side: 'n', gap: 6.5 },
     first: 1,
   });
   fut.supertall(k, {
@@ -397,7 +397,7 @@ function towers(k) {
     swing: -1,
     breeze: -1,
   });
-  life.zipline(k, [85.6, 90.3, 88], [8, 52, 66], {}); // out of the sky lobby, over the crown, down to the Exchange
+  life.zipline(k, [81.6, 90.3, 84], [8, 52, 66], {}); // out of the sky lobby, over the crown, down to the Exchange
 }
 
 function cinema(k) {

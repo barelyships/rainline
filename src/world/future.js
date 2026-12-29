@@ -201,12 +201,13 @@ function warmAir(k, { w, d, base, first, door, free, breeze }, upper) {
   return { f, u };
 }
 
-function climbable({ k, w, d, base, first, pw, name, free, door, breeze }, top, upper, { stops = null, face = null, high = 1.05 } = {}) {
+function climbable({ k, w, d, base, first, pw, name, free, door, breeze }, top, upper, { stops = null, face = null, high = 1.05, crown = 8 } = {}) {
   const T = TERRACE + 0.12,
     ys = [...steps(base, T), ...(stops ?? steps(T, top)).slice(1)],
     at = (y) => (y < T - 0.01 ? { W: w, D: d, out: 0 } : y < T + 0.01 ? { W: w, D: d, out: Math.max(0.35, upper(T + 6).out) } : upper(y));
   const column = warmAir(k, { w, d, base, first, door, free, breeze }, upper);
   galleries(k, { ys, at, first, pw, free, column });
+  gild(k, at(top), top, crown);
   crownSwitch(k, at(top), top, face ?? (first + ys.length + 1) % 4, name, high);
 }
 
@@ -250,8 +251,20 @@ const glass = (lit, o) => skin('curtain', 'concrete', PAL.slate, lit, o);
 /** The one precise seam of light. */
 const seam = (pw, o) => glow({ e: 1.5, pw, ...o });
 
+/** The colour of the crowns. Nothing else on the skyline has it, so that a lit one always means: somebody was up there. */
+const GOLD = 0xffa03c;
 /** A crown that glows: frosted glass with lamps behind it. It waits for somebody to climb up and throw the switch. */
-const lantern = (o) => glow({ c: PAL.lampWarm, e: 0.6, pw: 1, ...o });
+const lantern = (o) => glow({ c: GOLD, e: 1.1, pw: 1, ...o });
+/** What the same switch does for the storeys below: gold runs down the walls, and the rain around the roof begins to glow. W, D: outline of the top, h: how far the crown rises above it. */
+function gild(k, { W, D, x = 0, z = 0, yaw = 0 }, top, h) {
+  k.at([x, 0, z], yaw, () => {
+    k.light(0, top + h * 0.6, 0, GOLD, 24, 34, { pw: 1, halo: 15 });
+    for (const [i, j] of SIDES) {
+      const out = Math.min((i ? W : D) / 2 + 3.6, 16.5); // further out it would belong to somebody else's switch
+      k.light(i * out, top + 3, j * out, GOLD, 30, 34, { pw: 1, dir: [-i * 0.42, -1, -j * 0.42], cone: 104, air: 0.3 });
+    }
+  });
+}
 
 const beacon = (k, x, y, z, h) => {
   k.box(x, y, z, 0.32, h, 0.32, steel({ col: false }));
@@ -395,6 +408,9 @@ KINDS.cells = (t) => {
     tree(k, i * W, top, j * D, 7.5);
   k.light(0, top + 3, 0, PAL.lampSoft, 7, 28, { pw: 1 });
   k.box(0, top, 0, W - 4, 0.1, D - 4, glow({ e: 1.1, pw: 1 }));
+  for (const y of [top + 3.1, top + 10.6])
+    for (const [i, j] of SIDES)
+      k.box(i * (W / 2 - 2.1), y, j * (D / 2 - 2.1), i ? 0.2 : W - 4.4, 0.2, i ? D - 4.4 : 0.2, lantern({ e: 3, col: false })); // tubes of light along the frame above the roof
   climbable(t, top, () => ({ W, D, out: 0.12 }));
 };
 
@@ -433,6 +449,7 @@ KINDS.bundle = (t) => {
     k.box(Math.cos(p) * R * 0.9, top + 0.4, Math.sin(p) * R * 0.9, 0.16, 12, 0.5, steel({ yaw: -p + HALF }));
   }
   k.light(0, top + 11, 0, PAL.lampSoft, 5, 24, { pw: 1 });
+  gild(k, { W: 2 * R, D: 2 * R }, top, 11);
   beacon(k, 0, top + 9.5, 0, 22);
   // the roofs of the tubes are a winding staircase: each one is the way to the next
   const column = warmAir(k, t, null);
@@ -477,6 +494,11 @@ KINDS.hollow = (t) => {
     for (const s of [-1, 1]) k.box(0, y + g + 0.6, s * (d / 2 + 0.04), 0.42, h - 1.2, 0.1, seam(pw));
   }
   k.box(0, top, 0, w + 0.8, 0.9, d + 0.8, wall());
+  for (const [p, q] of SIDES)
+    for (let i = 1; i < 12; i++) {
+      const u = (i / 12 - 0.5) * ((p ? d : w) - 3.6);
+      k.cyl(p ? p * (w / 2 - 0.6) : u, top - last + 0.16, p ? u : q * (d / 2 - 0.6), 0.045, last - 0.3, lantern({ e: 3.4, col: false })); // the strings of the harp
+    }
   k.sphere(0, top - 6.4, 0, 3.1, bronze({ col: true }));
   k.cyl(0, top - 8.0, 0, 3.4, 0.35, bronze({ col: false }));
   k.cyl(0, top - 9.8, 0, 2.4, 0.2, glow({ e: 3, pw }));
@@ -515,6 +537,7 @@ KINDS.blades = (t) => {
   }
   k.box(0, y0, 0, g + 0.2, H * 0.84, d - 9.5, black());
   for (const q of [-1, 1]) k.box(0, y0, q * (d / 2 - 4.6), 0.5, H * 0.9, 0.2, seam(pw, { e: 2 }));
+  for (const s of [-1, 1]) k.box(s * (g / 2 + B + 0.2), y0 + (s < 0 ? H : H * 0.84) + 5, 0, 0.56, 0.22, d - 8, lantern({ e: 3, col: false })); // a line of light along the back of each sister
   beacon(k, -(g + B) / 2, top, 0, 25);
   const low = y0 + H * 0.84,
     deep = (u) => d - 1 - 7 * u * u + 0.6,
@@ -537,6 +560,7 @@ export function supertallFar(k, { x = 0, z = 0, w = 24, d = 24, top = 200, kind 
     H = top - y0,
     off = (o) => ({ ...o, col: false }),
     line = (o) => glow({ e: 1.3, pw, ...o });
+  const far = (o) => glow({ c: PAL.lampWarm, e: 0.22, pw: 1, ...o }); // nobody can get there: quieter than the crowns that can be won
   k.at([x, 0, z], yaw, () => {
     const pale = kind === 'cells' || kind === 'hollow',
       body = () => off(pale ? skin(kind === 'cells' ? 'slot' : 'office', 'stucco', PAL.white, lit) : glass(lit));
@@ -548,7 +572,7 @@ export function supertallFar(k, { x = 0, z = 0, w = 24, d = 24, top = 200, kind 
         D = (u) => lerp(d - 1.2, d * 0.6, bend(u));
       for (let i = 0; i < 5; i++) k.box(0, y0 + (H * i) / 5, 0, W((i + 0.5) / 5), H / 5, D((i + 0.5) / 5), body());
       k.box(0, top, 0, W(1), 12, D(1), off(bronze()));
-      k.box(0, top, 0, W(1) + 0.3, 5, D(1) + 0.3, lantern());
+      k.box(0, top, 0, W(1) + 0.3, 5, D(1) + 0.3, far());
       strut(k, [W(0) / 2, y0, D(0) / 2], [W(0.6) / 2, y0 + H * 0.6, D(0.6) / 2], [1, 0, 0], 0.8, 0.8, line());
       strut(k, [W(0.6) / 2, y0 + H * 0.6, D(0.6) / 2], [W(1) / 2, top, D(1) / 2], [1, 0, 0], 0.8, 0.8, line());
     } else if (kind === 'twist') {
@@ -561,10 +585,10 @@ export function supertallFar(k, { x = 0, z = 0, w = 24, d = 24, top = 200, kind 
         };
       for (let i = 0; i < 7; i++) k.box(0, y0 + (H * i) / 7, 0, S(i / 7), H / 7, S(i / 7), { ...body(), yaw: (turn * (i + 0.5)) / 7 });
       for (let i = 0; i < 3; i++) strut(k, at(i / 3), at((i + 1) / 3), [1, 0, 0], 0.8, 0.8, line());
-      k.box(0, top, 0, S(1) - 5, 9, S(1) - 5, lantern({ pw, e: 0.24, yaw: turn }));
+      k.box(0, top, 0, S(1) - 5, 9, S(1) - 5, far({ pw, e: 0.12, yaw: turn }));
     } else if (kind === 'cells') {
       k.box(0, y0, 0, w - 1, H, d - 1, body());
-      k.box(0, top, 0, w - 3, 8, d - 3, lantern({ pw, e: 0.16 }));
+      k.box(0, top, 0, w - 3, 8, d - 3, far({ pw, e: 0.09 }));
       for (const [i, j] of CORNERS) k.cyl(i * (w / 2 - 2.1), y0, j * (d / 2 - 2.1), 1.6, H + 11.4, off(white()));
       k.box(0, top + 10.4, 0, w - 1.6, 1.2, d - 1.6, off(white()));
     } else if (kind === 'bundle') {
@@ -576,7 +600,7 @@ export function supertallFar(k, { x = 0, z = 0, w = 24, d = 24, top = 200, kind 
         [-0.5, -0.87, 0.6],
         [-1, 0, 0.44],
       ].forEach(([p, q, c]) => k.cyl(p * R * 1.72, TERRACE, q * R * 1.72, R, (top - TERRACE) * c, body()));
-      k.cyl(0, top, 0, R * 0.62, 10, lantern());
+      k.cyl(0, top, 0, R * 0.62, 10, far());
       k.cyl(R * 1.72, TERRACE + (top - TERRACE) * 0.94, 0, R + 0.2, 0.9, line());
       k.cyl(R * 0.86, TERRACE + (top - TERRACE) * 0.7, R * 1.5, R + 0.2, 0.9, line());
     } else if (kind === 'hollow') {
@@ -1001,7 +1025,9 @@ function station(k, stair) {
       for (const x of [-0.6, 0.6]) k.beam([x, y - 0.2, z + s * 0.6], [x, y - 1.6, 20 + s * 1.3], 0.09, 0.09, carbon({ lod: 1 }));
       // a storey-high screen at the turn: anything lower would be vaulted by somebody who comes up at a run
       const wide = first ? 5.1 : 4.1,
-        mid = first ? 0.5 : 0; // the top landing leads on to the long flight k.pane(mid, y, z + s * 0.68, wide, 2.2, 0.04, { f: F.THIN | F.NOWALLRUN | F.NOGRAB, o: 0.1 }); for (const q of [-0.5, 0, 0.5]) k.box(mid + q * wide, y, z + s * 0.68, 0.05, 2.2, 0.08, carbon({ col: false, lod: 1 }));
+        mid = first ? 0.5 : 0; // the top landing leads on to the long flight
+      k.pane(mid, y, z + s * 0.68, wide, 2.2, 0.04, { f: F.THIN | F.NOWALLRUN | F.NOGRAB, o: 0.1 });
+      for (const q of [-0.5, 0, 0.5]) k.box(mid + q * wide, y, z + s * 0.68, 0.05, 2.2, 0.08, carbon({ col: false, lod: 1 }));
       k.box(mid, y + 2.2, z + s * 0.68, wide, 0.06, 0.08, carbon({ col: false }));
       k.box(mid, y + 2.14, z + s * 0.68, wide, 0.05, 0.05, glow({ e: 0.7 }));
       if (i < flights) {

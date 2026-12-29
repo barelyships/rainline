@@ -196,20 +196,21 @@ function bothSides(g) {
   return o;
 }
 
-function cityMaterial(refl, lamps) {
+/** LAMPS: how many of the eight strongest lamps around a pixel are looked at. Fewer than all would leave straight edges of light where the cells of the grid meet. PIXEL: see VERT. */
+function cityMaterial(refl) {
   const { uRefl, uEnv, ...noRefl } = G; // passes that draw reflections must not read the textures they write
   return new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: refl ? noRefl : { ...G },
     vertexShader: CITY.vert,
     fragmentShader: CITY.frag,
-    defines: { LAMPS: refl ? Math.min(lamps, 4) : lamps, ...(refl ? { REFL: 1 } : {}) },
+    defines: refl ? { LAMPS: 4, PIXEL: '5.0', REFL: 1 } : { LAMPS: 8, PIXEL: '2.0' },
   });
 }
 
 /** Shaders take long to compile, so they are made once; another city (tools/shot-server.mjs builds many) reuses them. */
 let made = null;
-function materials(lamps) {
+function materials() {
   const depth = (vertexShader, o = {}) =>
     new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -219,9 +220,13 @@ function materials(lamps) {
       ...o,
     });
   return (made ??= {
-    main: cityMaterial(false, lamps),
-    mirror: cityMaterial(true, lamps),
-    prepass: depth(CITY.prepassVert, { colorWrite: false }),
+    main: cityMaterial(false),
+    mirror: cityMaterial(true),
+    prepass: depth(CITY.prepassVert, {
+      colorWrite: false,
+      uniforms: { uTime: G.uTime, uWind: G.uWind, uCam: G.uCam, uRes: G.uRes }, // has to arrive at exactly the same places as the main pass
+      defines: { PIXEL: '2.0' },
+    }),
     depth: depth(CITY.vert),
     height: depth(CITY.heightVert, { side: THREE.DoubleSide }),
     glass: glassMaterial(),
@@ -230,8 +235,7 @@ function materials(lamps) {
 }
 
 export class City {
-  constructor(kit, lamps = 8) {
-    this.lamps = lamps;
+  constructor(kit) {
     this.reach = LOD.high;
     this.scene = new THREE.Scene();
     this.scene.matrixWorldAutoUpdate = false;
@@ -248,13 +252,12 @@ export class City {
       if (!g) groups.set(key, (g = []));
       g.push(i);
     }
-    const m = materials(this.lamps);
+    const m = materials();
     this.mat = m.main;
     this.reflMat = m.mirror;
     this.prepassMat = m.prepass;
     this.depthMat = m.depth;
     this.heightMat = m.height;
-    this.setLamps(this.lamps);
     for (const [key, list] of groups) {
       const [s, lod] = key.split('|');
       const g = instanced(geo[s], list),
@@ -280,19 +283,6 @@ export class City {
 
   dispose() {
     for (const m of [...this.cells, this.glass, this.halos]) m?.geometry.dispose();
-  }
-
-  /** How many lamps each pixel considers; part of the quality settings. */
-  setLamps(n) {
-    this.lamps = n;
-    for (const [m, k] of [
-      [this.mat, n],
-      [this.reflMat, Math.min(n, 4)],
-    ])
-      if (m.defines.LAMPS !== k) {
-        m.defines.LAMPS = k;
-        m.needsUpdate = true;
-      }
   }
 
   /** Chooses which cells a pass draws. mode: 'main' | 'refl' | 'shadow' | 'height'. above: cells that lie entirely below this height are left out. */

@@ -19,6 +19,6 @@ export const WEATHER_WORDS = {
   hail: 'Hail',
   storm: 'Storm',
   mist: 'Mist',
-  break: 'Sun through rain',
+  break: 'Moonlight',
   clear: 'Clear',
 };

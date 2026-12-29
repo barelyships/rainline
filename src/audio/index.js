@@ -44,6 +44,8 @@ const QUIET = {
   lanterns: 0,
   above: 0,
   underwater: 0,
+  slow: 0,
+  frozen: false,
   paused: false,
   title: false,
   night: 0,
@@ -335,7 +337,7 @@ export class Audio {
 
   _mix(s) {
     const now = this.ctx.currentTime,
-      wet = clamp(s.underwater);
+      wet = clamp(Math.max(s.underwater, s.slow ?? 0));
     const paused = s.paused && !this.listening,
       underwater = OPEN * (380 / OPEN) ** wet;
     this._sink.to(1 - 0.4 * wet, now); // the world above is not only duller from down here, it is further away

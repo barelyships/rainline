@@ -956,6 +956,8 @@ export class Music {
     this._buildPlayers();
     this._buildTides();
 
+    this.clock = 0; // seconds of the picture, see _lantern
+    this.catching = Infinity;
     events.on('lantern', ({ count }) => this._lantern(count));
     events.on('objective', ({ id }) => {
       this.goal = id;
@@ -990,6 +992,11 @@ export class Music {
     if (this.lanterns < 5 && !s.title) this.finished = false; // a new game
     this.height = s.height;
     this.above = s.above;
+    this.clock = s.time ?? this.clock + dt;
+    if (this.clock >= this.catching) {
+      this.catching = Infinity;
+      this.go('bloom', now + 0.03);
+    }
     this.dark = damp(this.dark, 1 - Math.abs(clamp(s.night) - 0.55) / 0.55, 0.3, dt); // deepest at 0.55, light at both ends
     this.energy = damp(this.energy, clamp(0.45 * flow + 0.55 * (speed / 9.5)), 0.7, dt);
 
@@ -1029,8 +1036,8 @@ export class Music {
 
   _lantern(count) {
     this.lanterns = clamp(count, 1, 5);
-    this.go('bloom', this.ctx.currentTime + 0.45);
-  } // after the match, see foley.js
+    this.catching = this.clock + 0.45; // after the match, see foley.js: on the clock of the picture, which runs slowly just then
+  }
 
   _ending(phase) {
     const at = this.ctx.currentTime + 0.05;

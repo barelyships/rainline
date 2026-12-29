@@ -39,6 +39,15 @@ void main() {
   vCol = vec4(pow(aI3.rgb, vec3(2.2)), aI3.a);
   vMat = vec4(aI4.xyz * 255.0, an == 7 ? 1.0 : 0.0);
   vES = vec2(aI2.w, aI0.w);
+#ifdef PIXEL
+  // strips and bulbs of light are never smaller than a pixel, or they break up into dots that crawl when the camera moves; they get dimmer by the same factor instead
+  if (int(aI4.x * 255.0 + 0.5) == 34) {
+    float px = max(distance(w, uCam) * PIXEL / (projectionMatrix[1][1] * uRes.y), 1e-4);
+    vec3 part = min(aI2.xyz / px, vec3(1.0));
+    w += qrot(aI1, position * (max(aI2.xyz, vec3(px)) - aI2.xyz));
+    vES.x *= part.x * part.y * part.z / max(min(part.x, min(part.y, part.z)), 1e-6); // the two longer sides are the ones that are seen
+  }
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 
@@ -353,11 +362,11 @@ void main() {
     N = normalize(mix(N, Ng, max(puddle, wet * 0.35)));
     if (near > 0.0 && k > 0.02) {
       vec2 rp = ripples(vW.xz, uRain * open) * near;
-      vec2 sw = (texture(uNoise, vW.xz * 0.21 + uTime * 0.021 * uWind).rg - texture(uNoise, vW.xz * 0.23 - uTime * 0.017 * uWind.yx).gr) * 0.0045 * (1.0 + length(uWind) * 0.2);
+      vec2 sw = (texture(uNoise, vW.xz * 0.21 + 0.021 * uDrift).rg - texture(uNoise, vW.xz * 0.23 - 0.017 * uDrift.yx).gr) * 0.0045 * (1.0 + length(uWind) * 0.2);
       N = normalize(N + vec3(rp.x, 0.0, rp.y) * k * 0.95 + vec3(sw.x, 0.0, sw.y) * puddle);
     }
     // open water: slow swell draws reflections out into long broken streaks
-    if (s.puddle > 1.5) { vec2 wv = textureLod(uNoise, vW.xz * 0.031 + uTime * 0.006 * uWind, 1.0).rg + textureLod(uNoise, vW.zx * 0.083 - uTime * 0.009 * uWind.yx, 1.0).gr - 1.0; N = normalize(N + vec3(wv.x, 0.0, wv.y) * 0.075 * smoothstep(6.0, 45.0, dist)); }
+    if (s.puddle > 1.5) { vec2 wv = textureLod(uNoise, vW.xz * 0.031 + 0.006 * uDrift, 1.0).rg + textureLod(uNoise, vW.zx * 0.083 - 0.009 * uDrift.yx, 1.0).gr - 1.0; N = normalize(N + vec3(wv.x, 0.0, wv.y) * 0.075 * smoothstep(6.0, 45.0, dist)); }
     // rough roofing scatters the mirror a little: grain breaks reflections into the long streaks of a wet street
     vec2 gr = texture(uNoise, vW.xz * 1.7).rg - 0.5;
     N = normalize(N + vec3(gr.x, 0.0, gr.y) * (1.0 - puddle) * 0.10 * (1.0 - smoothstep(10.0, 45.0, dist)));

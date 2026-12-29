@@ -588,15 +588,17 @@ const REACTIONS = {
   },
   updraft(f, { on }) {
     f.lifted = on;
-    if (on) f.play('leap', 'body', { rate: 0.8 });
+    if (on && f.clock - f.dropped > 1.5) f.play('leap', 'body', { rate: 0.8 }); // whoever floats at the top bobs in and out of it all the time
+    if (!on) f.dropped = f.clock;
   },
 
-  /** A match, a breath of flame, the glass begins to ring, and the light runs out over the roofs. The music swells from 0.45 s. */
+  /** A match, a breath of flame, the glass begins to ring, and the light runs out over the roofs. The music swells from 0.45 s.
+   * All of it on the clock of the picture: time runs slowly while a lantern catches. */
   lantern(f) {
     f.play('match', 'city');
-    f.play('whoomph', 'city', { at: 0.42 });
-    [0, 2, 4].forEach((n, i) => f.play('ringout', 'city', { at: 0.5 + 0.13 * i, gain: 0.7 - 0.15 * i, rate: f.tuned(n, 75, HERE + 12), loose: 0 }));
-    f.play('wave', 'city', { at: 0.5, loose: 0 });
+    f.cue('whoomph', 'city', { at: 0.42 });
+    [0, 2, 4].forEach((n, i) => f.cue('ringout', 'city', { at: 0.5 + 0.13 * i, gain: 0.7 - 0.15 * i, rate: f.tuned(n, 75, HERE + 12), loose: 0 }));
+    f.cue('wave', 'city', { at: 0.5, loose: 0 });
   },
   /** The lever, the tubes that need a few tries, and then the light over the city. */
   crown(f) {
@@ -606,9 +608,9 @@ const REACTIONS = {
       [0.7, 0.4],
       [1.5, 0.9],
     ])
-      f.play('hold', 'glove', { at, gain, rate: f.tuned(4, 63, HERE), loose: 0 });
-    [2, 4, 5].forEach((n, i) => f.play('ringout', 'city', { at: 1.5 + 0.11 * i, gain: 0.8 - 0.15 * i, rate: f.tuned(n, 75, HERE + 12), loose: 0 }));
-    f.play('wave', 'city', { at: 1.5, gain: 0.6, loose: 0 });
+      f.cue('hold', 'glove', { at, gain, rate: f.tuned(4, 63, HERE), loose: 0 });
+    [2, 4, 5].forEach((n, i) => f.cue('ringout', 'city', { at: 1.5 + 0.11 * i, gain: 0.8 - 0.15 * i, rate: f.tuned(n, 75, HERE + 12), loose: 0 }));
+    f.cue('wave', 'city', { at: 1.5, gain: 0.6, loose: 0 });
   },
   note(f) {
     f.play('paper', 'body');
@@ -654,6 +656,9 @@ export class Foley {
       city: this._row(8, { room: 0.12, hall: 0.12 }),
       menu: new Voices(ctx, bus.ui, 5),
     };
+    this.clock = 0; // seconds of the picture
+    this.dropped = -9; // when somebody last fell out of a column of air
+    this.cues = [];
     this._buildBird();
     for (const [name, react] of Object.entries(REACTIONS)) events.on(name, (e) => react(this, e));
   }
@@ -668,7 +673,13 @@ export class Foley {
   update(dt, s) {
     const { state, vel, tether } = s.player,
       speed = Math.hypot(vel.x, vel.y, vel.z),
-      when = (yes) => (yes && !s.paused ? 1 : 0);
+      when = (yes) => (yes && !(s.frozen ?? s.paused) ? 1 : 0);
+    this.clock = s.time ?? this.clock + dt;
+    this.cues = this.cues.filter((c) => {
+      if (c.t > this.clock) return true;
+      this.play(c.name, c.row, c.o);
+      return false;
+    });
     this.wet = clamp(s.weather.wet ?? 1) * (1 - 0.6 * clamp(s.cover));
 
     const slip = clamp(speed / 11),
@@ -688,6 +699,11 @@ export class Foley {
   }
 
   // ---- for the reactions --------------------------------------------------------------------------------------------------
+
+  /** Like play(), but `at` counts on the clock of the picture, so that sound and light stay together when time slows down. */
+  cue(name, row, { at = 0, ...o } = {}) {
+    this.cues.push({ t: this.clock + at, name, row, o });
+  }
 
   /** at: seconds from now. loose: how far pitch may stray, which must be nothing for what is in tune. */
   play(name, row, { gain = 1, rate = 1, at = 0, loose = 0.05 } = {}) {

@@ -12,8 +12,11 @@
 //   { spawn | from: [x, y, z, yaw], line | path | points, skip, style, fov }          a run through the runner's eyes: stage directions from districts/lines.js,
 //                                                                                    or a bot that finds its own way; skip = seconds before the camera rolls
 //   { surf: name, at: 0..1, speed, swing, beat }                                       down a surf run, starting some way along it
-//   { hold: [x, y, z, yaw], keys, pitch, turn }                                      somebody who holds the same keys the whole time: climbing, hopping, running up a cable
-// plus optionally crown (seconds until a skyscraper's crown is switched on, by name: crownOf), weather, night 0..1, lit (number of burning lanterns), time (traffic clock), ignite (seconds until a lantern is lit).
+//   { hold: [x, y, z, yaw], keys, pitch, turn, glance: [from, seconds, angle, pitch] } somebody who holds the same keys the whole time: climbing, hopping, running up a cable;
+//                                                                                    glance = looks aside on the way without changing direction
+// plus optionally trim: seconds left out at the beginning in the final cut,
+// title: { from, line, below } (the logo rises at that second and stands in the water at that height of the picture, 0..1, with a line of text below),
+// crown (seconds until a skyscraper's crown is switched on, by name: crownOf), weather, night 0..1, lit (number of burning lanterns), time (traffic clock), ignite (seconds until a lantern is lit).
 import { spawn } from 'node:child_process';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -42,7 +45,7 @@ const run = (cmd, argv, feed) =>
 
 /** In the page: puts the game into the state a shot wants. */
 function prepare(o) {
-  const { game: g, kit, Autopilot, Runner, SurfBot, lines } = window.__rl,
+  const { game: g, kit, Autopilot, Runner, SurfBot, Stunt, rehearse, operate, lines } = window.__rl,
     p = g.player,
     w = g.weather,
     d = g.director;
@@ -101,6 +104,42 @@ function prepare(o) {
       return q;
     };
   }
+  if (o.take) {
+    // one piece of play without a cut: rehearsed by a double, then played for real while an operator holds the head (see take.mjs)
+    const steps = Math.ceil(o.seconds * 120) + 240,
+      ready = (q) => {
+        q.maxCharges = q.charges = o.charges ?? 3;
+        q.range = 55;
+        q.teleport(...o.take.from);
+        return { player: q, stunt: new Stunt({ player: q, world: g.world, kit, legs: o.take.legs, Autopilot }) };
+      },
+      rehearsal = rehearse(() => ready(new p.constructor(g.world, kit, new g.bus.constructor())), steps),
+      look = operate(rehearsal, o.take.legs, o.take.operator),
+      { stunt } = ready(p);
+    let n = 0,
+      off = 0;
+    bot = (dt) => {
+      const q = rehearsal.log[Math.min(n, steps) - 1];
+      if (q) off = Math.max(off, Math.hypot(q.x - p.pos.x, q.y - p.pos.y, q.z - p.pos.z));
+      n++;
+      return stunt.step(dt);
+    };
+    const held = (f) =>
+      function (...args) {
+        const was = [p.yaw, p.pitch],
+          i = Math.min(Math.max(0, n - 1), steps - 1);
+        p.yaw = look.yaw[i];
+        p.pitch = look.pitch[i];
+        try {
+          return f.apply(this, args);
+        } finally {
+          [p.yaw, p.pitch] = was;
+        }
+      };
+    g.rig.update = held(g.rig.constructor.prototype.update);
+    g.draw = held(g.constructor.prototype.draw);
+    window.__take = { marks: rehearsal.marks, off: () => off, last: rehearsal.marks.at(-1) };
+  }
   if (o.hold) {
     p.autoHop = true;
     p.teleport(...o.hold);
@@ -121,6 +160,16 @@ function prepare(o) {
         ...o.keys,
         ...(o.later && t > o.later.after ? o.later.keys : {}),
       };
+      if (o.glance) {
+        // turns the head while the feet and hands go on as before
+        const [from, dur, angle] = o.glance,
+          u = Math.min(1, Math.max(0, (t - from) / dur)),
+          turn = angle * u * u * (3 - 2 * u);
+        p.yaw = o.hold[3] + turn;
+        q.mz = Math.cos(turn);
+        q.mx = Math.sin(turn);
+        if (o.glance[3] != null) p.pitch = (o.pitch ?? 0) + (o.glance[3] - (o.pitch ?? 0)) * u * u * (3 - 2 * u);
+      }
       if (o.aimZ != null) p.yaw = Math.atan2(-(o.aimX ?? 8), -(o.aimZ - p.pos.z));
       p.yaw += (o.turn ?? 0) * dt;
       q.jumpHit = q.jump && !was;
@@ -174,11 +223,39 @@ function shoot(dt, total, draw = true) {
   if (f.o.ignite != null && f.n === Math.round(f.o.ignite / dt)) g.director.light(g.director.lanterns.find((l) => !l.lit));
   if (f.o.crown != null && f.n === Math.round(f.o.crown / dt)) g.director._crown(g.director.crowns.find((q) => q.name === f.o.crownOf));
   const pace = g.advance(dt, f.bot);
+  if (f.o.ending) {
+    // at the very end the picture leaves the body: the hands sink, and the camera glides back over the water to a view with a name
+    const { view, at, glide = 5, fov = 58 } = f.o.ending,
+      t = f.n * dt - at,
+      ease = (x) => x * x * x * (x * (x * 6 - 15) + 10),
+      k = ease(Math.min(1, Math.max(0, t / glide)));
+    g.hands.cam.position.y = 0.45 * ease(Math.min(1, Math.max(0, (t + 1.1) / 1.1)));
+    g.hands.cam.updateMatrixWorld();
+    if (t >= 0) {
+      const v = window.__rl.kit.marks[view],
+        { rig } = g,
+        z = [0, 1, 2].map((i) => v.p[i] - v.look[i]),
+        l = Math.hypot(...z),
+        yaw = Math.atan2(z[0], z[2]),
+        pitch = -Math.asin(z[1] / l),
+        end = [
+          Math.cos(yaw / 2) * Math.sin(pitch / 2),
+          Math.sin(yaw / 2) * Math.cos(pitch / 2),
+          -Math.sin(yaw / 2) * Math.sin(pitch / 2),
+          Math.cos(yaw / 2) * Math.cos(pitch / 2),
+        ],
+        from = (f.left ??= { pos: [...rig.pos], quat: [...rig.quat], fov: rig.fov }),
+        sign = from.quat.reduce((s, q, i) => s + q * end[i], 0) < 0 ? -1 : 1,
+        q = from.quat.map((c, i) => c * (1 - k) + sign * end[i] * k),
+        m = Math.hypot(...q);
+      g.cine = { pos: from.pos.map((c, i) => c + (v.p[i] - c) * k), quat: q.map((c) => c / m), fov: from.fov + (fov - from.fov) * k, rush: 0 };
+    }
+  }
   if (!draw) {
     f.n++;
     return '';
   }
-  if (c) {
+  if (c?.base) {
     const e = (u - 0.5) * 2;
     for (let i = 0; i < 3; i++) c.pos[i] = c.base[i] + (c.r[i] * c.drift[0] + (i === 1 ? c.drift[1] : 0) + c.f[i] * c.drift[2]) * e;
     const z = [0, 1, 2].map((i) => c.pos[i] - c.look[i]),
@@ -199,6 +276,7 @@ function shoot(dt, total, draw = true) {
   f.log.push({
     ...num(s),
     vehicles: s.vehicles,
+    carry: s.carry,
     weather: num(w),
     player: { ...num(p), surfing: p.surfing, pos: { ...p.pos }, vel: { ...p.vel }, wall: p.wall && { ...p.wall }, tether: num(p.tether) },
   });
@@ -262,7 +340,7 @@ for (const s of film.shots)
       String(a.shots)
         .split(',')
         .some((k) => s.name.startsWith(k))) &&
-    (a.only || !(await exists(file(s, 'json'))))
+    (a.only || a.part || !(await exists(file(s, 'json'))))
   )
     todo.push(s);
 if (todo.length) {
@@ -275,9 +353,30 @@ if (todo.length) {
   await page.evaluate(`window.__shoot = ${shoot}`);
   console.log('the city stands');
   for (const o of todo) {
+    // --part 2/4: only the second quarter of a long shot, so that four machines (or processes) can share it. Everything before it is played but not drawn,
+    // and one more second is drawn but thrown away, until eyes, hands and drops on the lens are what they would be without the cut
     const total = Math.round(o.seconds * fps),
+      [part, parts] = String(a.part ?? '1/1')
+        .split('/')
+        .map(Number),
+      first = Math.round((total * (part - 1)) / parts),
+      last = Math.round((total * part) / parts),
+      name = parts > 1 ? { name: `${o.name}.${part}` } : o,
       t0 = Date.now();
     await page.evaluate(prepare, o);
+    for (let i = 0; i < first;) {
+      const until = Math.min(first, i + 120, i < first - fps ? first - fps : first),
+        draw = i >= first - fps;
+      await page.evaluate(
+        ([dt, n, count, seen]) => {
+          for (let k = 0; k < count; k++) window.__shoot(dt, n, seen);
+          if (seen) window.__film.log.length = 0;
+        },
+        [1 / fps, total, draw ? Math.min(6, until - i) : until - i, draw],
+      );
+      i = draw ? Math.min(until, i + 6) : until;
+    }
+    if (first) await page.evaluate(() => void (window.__film.log = []));
     await run(
       'ffmpeg',
       [
@@ -300,23 +399,24 @@ if (todo.length) {
         'medium',
         '-pix_fmt',
         'yuv420p',
-        file(o, 'mp4'),
+        file(name, 'mp4'),
       ],
       async (pipe) => {
-        for (let i = 0; i < total; i++) {
+        for (let i = first; i < last; i++) {
           const jpg = Buffer.from(await page.evaluate(([dt, n]) => window.__shoot(dt, n), [1 / fps, total]), 'base64');
           if (!pipe.write(jpg)) await new Promise((r) => pipe.once('drain', r));
-          if (i % 30 === 29) console.log(`${o.name}: ${i + 1}/${total}, ${((Date.now() - t0) / (i + 1) / 1000).toFixed(2)} s per frame`);
+          if ((i - first) % 30 === 29)
+            console.log(`${name.name}: ${i + 1 - first}/${last - first}, ${((Date.now() - t0) / (i + 1 - first) / 1000).toFixed(2)} s per frame`);
         }
         pipe.end();
       },
     );
     await writeFile(
-      file(o, 'json'),
+      file(name, 'json'),
       JSON.stringify(
         await page.evaluate(() => {
           window.__film.off();
-          return { log: window.__film.log, events: window.__film.events };
+          return { log: window.__film.log, events: window.__film.events, off: window.__take?.off() ?? 0, marks: window.__take?.marks };
         }),
       ),
     );
@@ -324,16 +424,18 @@ if (todo.length) {
   await b.close();
   s.close();
 }
-if (a.only || a.shots) process.exit(0);
+if (a.only || a.shots || a.part) process.exit(0);
 
 // ---- sound: the recorded state of every frame, played back through the real engine -----------------------------------------------------------
+const skipped = (s) => Math.round((s.trim ?? 0) * fps); // frames left out at the beginning, while the eye still gets used to the light
 const log = [],
   events = [];
 for (const s of film.shots) {
   const q = JSON.parse(await readFile(file(s, 'json'), 'utf8')),
-    n = log.length;
-  log.push(...q.log);
-  events.push(...q.events.map(([i, ...r]) => [i + n, ...r]));
+    first = skipped(s),
+    n = log.length - first;
+  log.push(...q.log.slice(first));
+  events.push(...q.events.filter(([i]) => i >= first).map(([i, ...r]) => [i + n, ...r]));
 }
 const js = (
   await esbuild.build({
@@ -406,34 +508,121 @@ const wav = await page.evaluate(
 );
 await b.close();
 await writeFile(path.join(dir, 'sound.pcm'), Buffer.from(wav, 'base64'));
-await writeFile(path.join(dir, 'cut.txt'), film.shots.map((s) => `file '${s.name}.mp4'`).join('\n'));
+// ---- titles: the logo rises out of the water of a shot, drawn by the same code as on the title screen ------------------------------------------
+for (const s of film.shots) if (s.title && !(await exists(file(s, 'titled.mp4')))) await title(s);
+async function title(o) {
+  const { from, line, word = 0.54, below } = o.title,
+    lettering = (
+      await esbuild.build({
+        ...esbuildOptions(),
+        entryPoints: undefined,
+        stdin: { contents: "export { Wordmark } from './src/ui/wordmark.js';", resolveDir: at('.') },
+        format: 'iife',
+        globalName: 'logo',
+        outdir: undefined,
+        sourcemap: false,
+      })
+    ).outputFiles[0].text,
+    font = (await readFile(at('node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'))).toString('base64');
+  const c = await browser(),
+    card = await c.newPage({ viewport: { width: W, height: H } });
+  await card.setContent('<canvas id="card"></canvas>');
+  await card.addScriptTag({ content: lettering });
+  await card.evaluate(
+    async ([w, h, wide, src]) => {
+      document.fonts.add(await new FontFace('Archivo', `url(data:font/woff2;base64,${src})`, { weight: '100 900', stretch: '62% 125%' }).load());
+      const all = document.getElementById('card'),
+        mark = new window.logo.Wordmark();
+      Object.assign(all, { width: w, height: h });
+      mark.layout(w, (w * (1 - wide)) / 2, w * wide);
+      mark._drop.wait = 99;
+      window.card = { all, g: all.getContext('2d'), mark, t: 0 };
+    },
+    [W, H, word, font],
+  );
+  const total = Math.round(o.seconds * fps);
+  await run(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      file(o, 'mp4'),
+      '-f',
+      'image2pipe',
+      '-c:v',
+      'png',
+      '-r',
+      String(fps),
+      '-i',
+      '-',
+      '-filter_complex',
+      '[0:v][1:v]overlay=format=auto',
+    ].concat(['-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', file(o, 'titled.mp4')]),
+    async (pipe) => {
+      for (let i = 0; i < total; i++) {
+        const png = await card.evaluate(
+          ([dt, start, y, text]) => {
+            const q = window.card,
+              { g, mark, all } = q,
+              u = q.t - start,
+              ease = (a, b) => {
+                const v = Math.min(1, Math.max(0, (u - a) / (b - a)));
+                return v * v * (3 - 2 * v);
+              };
+            q.t += dt;
+            g.clearRect(0, 0, all.width, all.height);
+            if (u >= 0) {
+              if (!q.up) {
+                q.up = true;
+                mark.riseTo(1, 1.6);
+              }
+              for (const [when, x] of [
+                [0.05, 0.3],
+                [1.5, 0.71],
+                [2.6, 0.24],
+              ])
+                if (u >= when && u - dt < when) mark.touch(x * all.width);
+              // the water below the line gets a little darker, so that the letters can be read in it
+              const shade = g.createLinearGradient(0, all.height * y, 0, all.height);
+              shade.addColorStop(0, `rgb(8 13 17 / ${0.5 * ease(0, 1)})`);
+              shade.addColorStop(1, `rgb(8 13 17 / ${0.34 * ease(0, 1)})`);
+              g.fillStyle = shade;
+              g.fillRect(0, all.height * y, all.width, all.height);
+              mark.reach = ease(0, 0.7);
+              mark.draw(dt);
+              g.drawImage(mark.canvas, 0, all.height * y - mark.above, all.width, mark.above + mark.below);
+              g.globalAlpha = ease(1.1, 1.9);
+              g.fillStyle = '#fff';
+              g.font = `500 ${Math.round(all.height * 0.04)}px Archivo`;
+              g.textAlign = 'center';
+              g.fillText(text ?? '', all.width / 2, all.height * (y + 0.215));
+              g.globalAlpha = 1;
+            }
+            return all.toDataURL('image/png').slice(22);
+          },
+          [1 / fps, from, line, below],
+        );
+        if (!pipe.write(Buffer.from(png, 'base64'))) await new Promise((r) => pipe.once('drain', r));
+      }
+      pipe.end();
+    },
+  );
+  await c.close();
+}
+// one file that can be uploaded as it is: loud enough for a phone (about -14 LUFS), a soft end, a size that does not hurt
+const seconds = log.length / fps,
+  out = path.join(dir, 'film.mp4'),
+  shots = film.shots,
+  cut = shots.map((s, i) => `[${i}:v]trim=start_frame=${skipped(s)},setpts=PTS-STARTPTS[v${i}]`).join(';');
 await run('ffmpeg', [
-  '-v',
-  'error',
-  '-y',
-  '-f',
-  'concat',
-  '-safe',
-  '0',
-  '-i',
-  path.join(dir, 'cut.txt'),
-  '-f',
-  's16le',
-  '-ar',
-  '48000',
-  '-ac',
-  '2',
-  '-i',
-  path.join(dir, 'sound.pcm'),
-  '-c:v',
-  'copy',
-  '-c:a',
-  'aac',
-  '-b:a',
-  '256k',
-  '-shortest',
-  '-movflags',
-  '+faststart',
-  path.join(dir, 'film.mp4'),
+  ...['-v', 'error', '-y', ...shots.flatMap((s) => ['-i', file(s, s.title ? 'titled.mp4' : 'mp4')])],
+  ...['-f', 's16le', '-ar', '48000', '-ac', '2', '-i', path.join(dir, 'sound.pcm')],
+  '-filter_complex',
+  `${cut};${shots.map((_, i) => `[v${i}]`).join('')}concat=n=${shots.length}:v=1:a=0,fade=t=out:st=${seconds - 0.7}:d=0.7[v];` +
+    `[${shots.length}:a]volume=${film.gain ?? 5}dB,alimiter=limit=0.87:attack=4:release=90:level=disabled,afade=t=out:st=${seconds - 1.6}:d=1.6[a]`,
+  ...['-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', String(film.crf ?? 19), '-maxrate', '9M', '-bufsize', '18M', '-preset', 'medium'],
+  ...['-profile:v', 'high', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-t', String(seconds), '-movflags', '+faststart', out],
 ]);
-console.log(path.join(dir, 'film.mp4'));
+console.log(out);

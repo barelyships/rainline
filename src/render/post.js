@@ -83,7 +83,7 @@ void main() {
   float prev = 0.0;
   for (int i = 0; i < N; i++) {
     float u = (float(i) + j) / float(N), t = L * u * u, dt = t - prev; prev = t; vec3 p = uCam + d * t;
-    float den = 0.0055 * (0.45 + uRain * 0.8 + uFog.x * 60.0) * (0.55 + 0.9 * textureLod(uNoise, p.xz * 0.012 + p.y * 0.017 + uTime * 0.004 * uWind, 0.0).r) + uFog.x * exp(-max(p.y - uFog.z, 0.0) * uFog.y) * 0.5;
+    float den = 0.0055 * (0.45 + uRain * 0.8 + uFog.x * 60.0) * (0.55 + 0.9 * textureLod(uNoise, p.xz * 0.012 + p.y * 0.017 + 0.004 * uDrift, 0.0).r) + uFog.x * exp(-max(p.y - uFog.z, 0.0) * uFog.y) * 0.5;
     float pw = power(p); vec3 l = bakedLight(p).rgb * 1.2 + (t < 60.0 ? lampsAir(p, pw) * 0.34 : vec3(0.0)) + waveLight(p) * 0.35;
     if (sunny > 0.5) l += uSunCol * ph * sunShadow(p, vec3(0.0), j) * 0.55;
     acc += l * den * dt * tr; tr *= exp(-den * dt);
@@ -179,7 +179,7 @@ void main() {
   col = col * 0.988 + vec3(0.0030, 0.0050, 0.0075);
   col *= 1.0 - uFx.z * smoothstep(0.12, 0.62, r2);
   col = pow(saturate(col), vec3(1.0 / 2.2));
-  float g = ign(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5; col += g * (uFx.w + 1.0 / 255.0) * (1.2 - l);
+  float g = ign(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5; col += g * (uFx.w + 1.0 / 255.0) * (1.2 - min(l, 1.0)); // l is the light before the film: without a limit the grain would turn round in bright lamps
   col = mix(col, uFade.rgb, uFade.a);
   if (uCine.w > 0.0) { float bar = max(0.0, 0.5 - 0.5 * asp.x / 2.39) * uCine.w; col *= smoothstep(bar - uTexel.y, bar + uTexel.y, 0.5 - abs(vUv.y - 0.5)); } // 2.39 : 1
   fragColor = vec4(col, 1.0);

@@ -22,6 +22,7 @@ export const G = {
   uPuddle: U(0.75),
   uHailCover: U(0),
   uWind: U(new THREE.Vector2(2, 1)),
+  uDrift: U(new THREE.Vector2()), // how far the wind has carried everything so far, in metres. Never multiply uWind by the time: a gust would throw the whole sky about
   uFlash: U(0),
   uFlashDir: U(new THREE.Vector3(0, 0.4, -1)),
   // light. "Sun" is whatever shines from the sky: the moon down here, the real sun above the clouds
@@ -107,6 +108,7 @@ const DECL = {
   uPuddle: 'float',
   uHailCover: 'float',
   uWind: 'vec2',
+  uDrift: 'vec2',
   uFlash: 'float',
   uFlashDir: 'vec3',
   uSunDir: 'vec3',
@@ -255,7 +257,7 @@ vec3 applyFog(vec3 c, vec3 p) {
   // mist over the flooded streets glows with the light of the windows around it, in drifting patches; more so where the city has power again
   vec3 street = vec3(0.0);
   if (d.y < -0.02 && uSkyP.z < 0.99) {
-    float on = gPower < 0.0 ? power(p) : gPower, patchy = textureLod(uNoise, p.xz * 0.0045 + uWind * uTime * 0.0006, 0.0).r;
+    float on = gPower < 0.0 ? power(p) : gPower, patchy = textureLod(uNoise, p.xz * 0.0045 + uDrift * 0.0006, 0.0).r;
     street = (uWarm * vec3(1.2, 0.95, 0.75) * (0.05 + 0.16 * on) + bakedLight(p + vec3(0.0, 5.0, 0.0)).rgb * 0.8) * (0.35 + 1.3 * patchy) * saturate(-d.y * 1.6) * exp(-max(p.y, 0.0) * 0.022) * (1.0 - uSkyP.z);
   }
   return mix(c, fogColor(d) + street, f);
@@ -263,7 +265,7 @@ vec3 applyFog(vec3 c, vec3 p) {
 `;
 
 /**
- * Direct light from nearby lamps. LAMPS = how many of the eight candidates per cell are evaluated (0 on the lowest setting).
+ * Direct light from nearby lamps. LAMPS = how many of the eight candidates per cell are evaluated.
  * Returns diffuse irradiance; spec collects the highlights they leave on damp surfaces.
  */
 export const GLSL_LAMPS = /* glsl */ `

@@ -2770,7 +2770,22 @@ export function wrensPerch(k, x, z, { yaw = 0, note = null } = {}) {
     telescope(k, 1.15, 0.75, { yaw: 0.35, y: DECK });
     windChime(k, -1.7, 2.32, 1.45);
     // the letter, the hook, and three small lights
-    if (!note) k.at([0.02, 1.52, -1.44], [0, 0, -0.03, 1], () => paper(k, 0.19)); // as a note, render/effects.js draws the letter ball(k, 'paint', PAL.vermilion, 0.02, 1.64, -1.43, 0.011, { lod: 2 }); wire(k, 'copper', PAL.none, [[0.3, 1.62, -1.45], [0.3, 1.57, -1.38], [0.3, 1.61, -1.35]], 0.007); bar(k, 'paint', PAL.black, [0, 2.1, -1.46], [0, 2.16, -1.16], 0.018); cone(k, 'paint', PAL.black, 0, 2.03, -1.14, 0.08, 0.1); ball(k, 'emit', PAL.lampWarm, 0, 2.03, -1.14, 0.026, { e: 11 });
+    if (!note) k.at([0.02, 1.52, -1.44], [0, 0, -0.03, 1], () => paper(k, 0.19)); // as a note, render/effects.js draws the letter
+    ball(k, 'paint', PAL.vermilion, 0.02, 1.64, -1.43, 0.011, { lod: 2 });
+    wire(
+      k,
+      'copper',
+      PAL.none,
+      [
+        [0.3, 1.62, -1.45],
+        [0.3, 1.57, -1.38],
+        [0.3, 1.61, -1.35],
+      ],
+      0.007,
+    );
+    bar(k, 'paint', PAL.black, [0, 2.1, -1.46], [0, 2.16, -1.16], 0.018);
+    cone(k, 'paint', PAL.black, 0, 2.03, -1.14, 0.08, 0.1);
+    ball(k, 'emit', PAL.lampWarm, 0, 2.03, -1.14, 0.026, { e: 11 });
     k.light(0, 1.98, -1.14, PAL.lampWarm, 0.3, 3.8, { dir: [0.25, -1, -0.5], cone: 150, halo: 0.45 });
     pendant(k, -0.75, 2.62, -0.3, { drop: 0.55, i: 0.75, r: 7, shade: PAL.green });
     jarLamp(k, 1.55, 0.98, -1.28, { i: 0 });

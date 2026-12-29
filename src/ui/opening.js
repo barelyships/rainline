@@ -4,7 +4,7 @@
 import { INTRO } from '../game/story.js';
 import { clamp, damp } from '../core/m.js';
 import { h, flip, say } from './dom.js';
-import { hasProgress } from './screens.js';
+import { hasProgress } from '../core/settings.js';
 
 const FIRST = 1.3; // seconds from the click to the first line
 const EACH = 2.75; // seconds per line, including the moment it takes to rise and sink

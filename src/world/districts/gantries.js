@@ -11,6 +11,7 @@ import * as arch from '../architecture.js';
 import * as p from '../props.js';
 import * as life from '../props-life.js';
 import * as fut from '../future.js';
+import { ladder } from '../balconies.js';
 import { town, dress, lampsAtEdges } from './layout.js';
 import { works, old } from './roofs.js';
 
@@ -78,6 +79,9 @@ const ROUTES = {
     [-234, 132],
     [-250, 122],
     [-250, 106],
+    [-250, 59, 97],
+    [-247.2, 59, 89], // up the ladder in the opening
+    [-247, 94],
     [-250, 92],
   ],
   'gantries-signal': [
@@ -123,6 +127,8 @@ export function build(k) {
   cranes(k);
   openFloor(k);
   twinFrame(k);
+  shaftway(k, [-192, 85], 63.2, DECK);
+  shaftway(k, [-247, 90.4], 58.9, 70);
   h.weighhouse.roof(() => p.poleLamp(k, -140.6, 74, { h: 3.4, c: PAL.sodium, i: 2, r: 13, yaw: HALF }));
   h.foundry.roof(() => sheets(k));
   for (const name of [
@@ -252,6 +258,60 @@ function siteStair(k) {
   for (const x of [-187.2, -183])
     for (const z of [z0 - 2.1, z1 + 2.1]) k.pipe([x, YARD - 4, z], [x, DECK + 2.4, z], 0.05, { m: 'galv', c: PAL.none, f: F.THIN | F.NOWALLRUN });
   k.quad(-182.9, YARD, (z0 + z1) / 2, z1 - z0 + 4, 9, { m: 'cloth', c: 0x6f8f86, an: ANIM.flutter, yaw: HALF });
+}
+
+/** An opening through all the floors of a bare frame, with one long red ladder in it: the way up for whoever is inside. [x, z]: its middle. */
+function shaftway(k, [x, z], from, to) {
+  const W = 1,
+    D = 1.25; // half its size
+  /** Cuts every slab in this place into the four pieces around the opening. The first one keeps its place in the list: others may count on that. */
+  const cut = (list, half, keep) => {
+    for (const s of [...list]) {
+      const h = half(s);
+      if (
+        !h ||
+        h[1] > 0.2 ||
+        Math.abs(s.q[3]) < 0.999 ||
+        s.p[1] < from + 1 ||
+        s.p[1] > to + 0.2 ||
+        Math.abs(s.p[0] - x) > h[0] - W ||
+        Math.abs(s.p[2] - z) > h[2] - D
+      )
+        continue;
+      const [x0, x1, z0, z1] = [s.p[0] - h[0], s.p[0] + h[0], s.p[2] - h[2], s.p[2] + h[2]],
+        piece = (a, b, c, d, o) => keep(s, [(a + b) / 2, s.p[1], (c + d) / 2], [(b - a) / 2, h[1], (d - c) / 2], o),
+        top = s.p[1] > to - 0.4;
+      list.push(
+        piece(x + W, x1, z0, z1),
+        piece(x - W, x + W, z0, z - D),
+        piece(x - W, x + W, z + D, z1, top ? {} : { f: (s.f ?? 0) | F.NOGRAB }), // the ladder leads past the floors in between
+      );
+      Object.assign(s, piece(x0, x - W, z0, z1));
+    }
+  };
+  cut(
+    k.colliders,
+    (c) => c.h?.length === 3 && c.h,
+    (c, p, h, o) => ({ ...c, p, h, ...o }),
+  );
+  cut(
+    k.inst,
+    (i) => i.s === 'box' && i.k.map((v) => v / 2),
+    (i, p, h) => ({ ...i, p, k: h.map((v) => v * 2) }),
+  );
+  ladder(k, [x, from, z + D - 0.05], [x, to, z + D - 0.05], [1, 0, 0]);
+  for (let y = from + 3.7; y < to + 0.1; y += 3.7)
+    for (const [dx, dz, w, d] of [
+      [0, -D - 0.06, 2 * W + 0.24, 0.12],
+      [-W - 0.06, 0, 0.12, 2 * D],
+      [W + 0.06, 0, 0.12, 2 * D],
+    ])
+      k.box(x + dx, y, z + dz, w, 0.05, d, { m: 'runner', c: PAL.vermilion, col: false });
+  for (const y of [from, to]) {
+    k.beam([x - W - 0.5, y, z + D], [x - W - 0.5, y + 1.7, z + D], 0.05, 0.05, { m: 'paint', c: PAL.yellow });
+    k.box(x - W - 0.5, y + 1.7, z + D, 0.3, 0.16, 0.12, { m: 'emit', c: PAL.sodium, e: 9, col: false });
+    k.light(x - W - 0.4, y + 1.7, z + D - 0.3, PAL.sodium, 1.4, 11, { halo: 1.1 });
+  }
 }
 
 /** Where the rubble used to go. Now it is the fastest way to midtown. */

@@ -98,7 +98,7 @@ export class Vehicles {
     this.drone = { ...d, rotor: engine.loop(rotor, d.pan, { gain: 0 }) };
   }
 
-  update(dt, { vehicles, player, above }) {
+  update(dt, { vehicles, player, above, carry }) {
     const now = this.engine.ctx.currentTime,
       down = 1 - 0.8 * above;
     this.trains.forEach((voice, i) => {
@@ -111,8 +111,8 @@ export class Vehicles {
         speed = Math.hypot(...t.v),
         near = 1 / (1 + (t.near / 9) ** 1.5),
         fast = clamp(speed / 30),
-        bend = this._bend(t.p, t.v, player);
-      voice.side.to(clamp(pan * smoothstep(1, 12, t.near)) * Math.sign(pan || 1) * 0.85, now);
+        bend = this._bend(t.p, t.v, player, carry);
+      voice.side.to(clamp(pan * smoothstep(1, 12, t.near), -1, 1) * 0.85, now);
       voice.hum.level(0.9 * near * (0.35 + 0.65 * fast) * down, 0.15);
       voice.hum.rate(bend * (0.94 + 0.06 * fast), 0.1);
       voice.whine.level(0.085 * near * fast * down, 0.15);
@@ -129,16 +129,17 @@ export class Vehicles {
     const { dist, pan } = this.engine.locate(...d.p);
     this.drone.side.to(pan * 0.8, now);
     this.drone.rotor.level(0.16 * smoothstep(34, 3, dist) ** 2 * down, 0.12);
-    this.drone.rotor.rate(this._bend(d.p, d.v, player) * (1 + 0.012 * Math.hypot(...d.v)), 0.12);
+    this.drone.rotor.rate(this._bend(d.p, d.v, player, carry) * (1 + 0.012 * Math.hypot(...d.v)), 0.12);
   }
 
   /** How much higher or lower something sounds because it and the listener move towards each other or apart. */
-  _bend(p, v, { pos, vel }) {
+  _bend(p, v, { pos, vel }, carry) {
+    const [cx, cy, cz] = carry ?? [0, 0, 0]; // whoever stands on a train moves with it
     const dx = p[0] - pos.x,
       dy = p[1] - pos.y,
       dz = p[2] - pos.z,
       d = Math.hypot(dx, dy, dz) || 1,
-      apart = ((v[0] - vel.x) * dx + (v[1] - vel.y) * dy + (v[2] - vel.z) * dz) / d;
+      apart = ((v[0] - vel.x - cx) * dx + (v[1] - vel.y - cy) * dy + (v[2] - vel.z - cz) * dz) / d;
     return clamp(SOUND / (SOUND + apart), 0.8, 1.25);
   }
 }

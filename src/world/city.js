@@ -69,7 +69,11 @@ export const GATES = [
 ];
 
 /** Builds the city, or only some areas of it (the rest becomes plain massing so that previews still have a skyline). */
-export function build(k, { only = null } = {}) {
+export function build(k, o) {
+  for (const _ of building(k, o));
+}
+/** The same with a pause after every part, for a loading screen that has to keep moving. */
+export function* building(k, { only = null } = {}) {
   k.areas = Object.entries(AREAS).map(([id, { title, rects }]) => ({ id, title, rects }));
   for (const [name, a] of Object.entries(AREAS)) {
     k.district = name;
@@ -83,6 +87,7 @@ export function build(k, { only = null } = {}) {
       k.asleep = [];
       for (let i = from; i < k.colliders.length; i++) if (k.colliders[i].p[1] > 100) k.asleep.push(i);
     }
+    yield;
   }
   k.district = 'ring';
   k.accent = PAL.lampSoft;
@@ -91,10 +96,12 @@ export function build(k, { only = null } = {}) {
   k.district = 'runs';
   k.rand = rng('runs');
   runs(k, (id) => !only || only.includes(id));
+  yield;
   infill(
     k,
     k.areas.filter(({ id }) => !['spire', 'meadow', 'bridge'].includes(id) && (!only || only.includes(id))),
   );
+  yield;
   k.district = 'skyline';
   k.rand = rng('skyline');
   skyline(k);

@@ -97,9 +97,9 @@ export const MOVE = {
   gripSprint: 1.35,
   gripHang: 0.3,
   gripCatch: 16,
-  gripLeap: 6.2,
+  gripLeap: 8.4,
   gripSlip: 3.4,
-  pull: 0.62,
+  armPull: 0.8, // how far one pull of an arm carries
   squarely: 0.82, // cosine of the widest angle at which hitting a wall counts as running straight at it
   wallReach: 0.55,
   wallGap: 0.06,
@@ -407,6 +407,7 @@ export class Player {
       'fresh',
     ])
       s[k] = 0;
+    s.mover = -1; // or the train that was left behind would still lend its speed
     s.climbFrom = y;
     s.safeX = x;
     s.safeY = y;
@@ -437,6 +438,15 @@ export class Player {
   /** Height of the body right now: less while it slides, rolls or crouches. */
   get height() {
     return this._s.low ? MOVE.lowHeight : MOVE.height;
+  }
+
+  get sprinting() {
+    return !!this._input?.sprint && this.speed > 4;
+  }
+
+  /** The velocity of the train whose roof somebody stands on, else null: `vel` is only what the legs add to it. */
+  get carried() {
+    return this.movers?.[this._s.mover]?.v ?? null;
   }
 
   /** Holding on to a wall: null, or how much grip is left (0..1), how many pulls it has been, and the wall's normal. */
@@ -730,11 +740,14 @@ export class Player {
       this._collide(true);
       const held = this._support(pos.x, pos.y, pos.z, MOVE.radius, MOVE.stepUp, MOVE.snapDown, MOVE.lip, floor);
       if (this._squeezed || (held && floor.y > pos.y + 1e-4 && !this._fits(pos.x, floor.y, pos.z, this.height))) {
-        // no headroom there
-        pos.x = x;
-        pos.z = z;
-        this._setPlanar(0, 0, 0);
-        return;
+        // No headroom there. But whoever is in such a place already, by whatever accident, may move on as long as it does not get any tighter
+        const was = this._tight(x, pos.y, z);
+        if (was < 0.002 || this._tight(pos.x, held ? Math.max(pos.y, floor.y) : pos.y, pos.z) > was + 0.0005) {
+          pos.x = x;
+          pos.z = z;
+          this._setPlanar(0, 0, 0);
+          return;
+        }
       }
       if (held) {
         pos.y = floor.y;
@@ -1436,6 +1449,15 @@ export class Player {
     return true;
   }
 
+  /** How far the ceiling reaches into a body with its feet at (x, y, z). */
+  _tight(x, y, z) {
+    const c = this._room;
+    let deep = 0;
+    this.world.capsule(x, y, z, MOVE.radius, this.height, c);
+    for (let i = 0; i < c.n; i++) if (c.ny[i] < -0.3) deep = Math.max(deep, c.depth[i]);
+    return deep;
+  }
+
   _surfaceOf(id) {
     return id < -1 ? 'metal' : (this.world.colliders[id]?.s ?? this.surf);
   }
@@ -1465,7 +1487,8 @@ export class Player {
     const over = o.depth <= MOVE.vaultDepth && this._fits(pos.x + dx * past, y, pos.z + dz * past, low);
     if (!over && o.depth < 0.35) return false;
     const on = o.dist + Math.min(0.4, o.depth / 2);
-    if (!this._fits(pos.x + dx * on, y, pos.z + dz * on, low)) return false;
+    if (!this._fits(pos.x + dx * on, y, pos.z + dz * on, low) || this._walled(pos.x + dx * (o.dist + 0.1), o.top, pos.z + dz * (o.dist + 0.1)))
+      return false;
 
     const rise = o.top - pos.y,
       cross = (over ? past - o.dist : 0.35) / exit;
@@ -1644,6 +1667,8 @@ export class Player {
         ix = dist > 0.05 ? ex / dist : dx,
         iz = dist > 0.05 ? ez / dist : dz; // straight overhead: go by the wish
       if (up < lowest || up > highest || (l.id >= 0 && y <= l.y)) continue;
+      if (up > MOVE.lowHeight && world.raycast(pos.x, pos.y + MOVE.lowHeight, pos.z, 0, 1, 0, up - MOVE.lowHeight, 0, this._hit)) continue; // a ceiling is in the way up
+      if (this._walled(c.px[i] + ix * 0.1, y, c.pz[i] + iz * 0.1)) continue;
       if (!this._fits(c.px[i] - ix * before, y + 0.04, c.pz[i] - iz * before, MOVE.lowHeight)) continue;
       if (!this._fits(c.px[i] + ix * 0.42, y + 0.04, c.pz[i] + iz * 0.42, MOVE.lowHeight)) continue;
       l.id = id;
@@ -1655,6 +1680,14 @@ export class Player {
       l.dist = dist;
     }
     return l.id >= 0;
+  }
+
+  /** Does something stand on this edge that a body cannot pass, a pane of glass for example? Railings do not count. */
+  _walled(x, y, z) {
+    const c = this._room;
+    this.world.capsule(x, y + 0.25, z, 0.15, 0.7, c);
+    for (let i = 0; i < c.n; i++) if (Math.abs(c.ny[i]) < 0.5 && !(this.world.flags[c.id[i]] & F.THIN)) return true;
+    return false;
   }
 
   /**
@@ -1998,19 +2031,20 @@ export class Player {
       holds = rungs || (s.grip > 0.4 && !(flags & F.SMOOTH));
     if ((run === 0 && !holds) || vel.y > Math.max(run, MOVE.gripLeap)) return false;
     if (!world.raycast(pos.x, pos.y + MOVE.vaultMax + 0.1, pos.z, -nx, 0, -nz, MOVE.radius + 0.3, 0, this._hit)) return false;
+    const resumed = s.wallCoyote > 0 && bump.id === s.wallId; // lost touch for a moment at the edge of a ladder: nothing new has begun
     s.wallX = nx;
     s.wallZ = nz;
     s.wallId = bump.id;
     s.wallStride = 0;
     s.slip = 0;
     s.gripping = run > MOVE.gripUp ? 0 : 1;
-    if (again) s.grip -= 0.4; // letting go and catching the same wall again is no way to rest
+    if (again && !resumed) s.grip -= 0.4; // letting go and catching the same wall again is no way to rest
     this._lockWall(nx, nz, bump.id);
     vel.x = 0;
     vel.y = vel.y < -4 ? vel.y * 0.45 : Math.max(run, MOVE.gripUp);
     vel.z = 0;
     this._enter('climb');
-    this._emit('climb', { surf: this._surfaceOf(bump.id) });
+    if (!resumed) this._emit('climb', { surf: this._surfaceOf(bump.id) });
     return true;
   }
 
@@ -2138,7 +2172,7 @@ export class Player {
     vel.y += (want * pace - vel.y) * (1 - Math.exp(-14 * dt));
     vel.x = -nx + tx * pace;
     vel.z = -nz + tz * pace;
-    s.wallStride += (length2(vel.y, tx || tz ? along * pace : 0) * dt) / MOVE.pull;
+    s.wallStride += (length2(vel.y, tx || tz ? along * pace : 0) * dt) / MOVE.armPull;
     if (moving && Math.floor(s.wallStride) !== before) {
       s.foot = -s.foot;
       this._emit('wallstep', { side: s.foot, foot: s.foot, surf: this._surfaceOf(s.wallId) });
@@ -2209,7 +2243,7 @@ export class Player {
     const { pos, vel, movers } = this,
       r = MOVE.radius;
     for (let i = 0; i < movers.length; i++) {
-      const { p, h, car } = movers[i],
+      const { p, h, v, car } = movers[i],
         dx = pos.x - p[0],
         dz = pos.z - p[2];
       if (dx * dx + dz * dz > 400 || pos.y > p[1] + h[1] - 0.05 || pos.y + this.height < p[1] - h[1]) continue;
@@ -2223,7 +2257,7 @@ export class Player {
         away = vel.x * nx + vel.z * nz;
       pos.x += nx * deep;
       pos.z += nz * deep;
-      const push = (this.tether.on ? 0 : MOVE.shove) - away;
+      const push = (this.tether.on ? 0 : Math.min(MOVE.shove, length2(v[0], v[2]))) - away; // a train that stands is simply a wall
       if (push > 0) {
         vel.x += nx * push;
         vel.z += nz * push;

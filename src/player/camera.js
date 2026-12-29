@@ -141,6 +141,7 @@ export class CameraRig {
     this.rush = 0;
     this.fov = this.settings.fov;
     this.wind = this.slide = this.climb = this.hang = this.under = 0;
+    this._beat = this._swing = 0;
   }
 
   _listen(bus) {
@@ -356,7 +357,12 @@ export class CameraRig {
       pitch += noise1(t * 21, 33) * 0.1 * DEG * w;
     }
     if (this.climb > 0.004) {
-      const reach = Math.sin(p.stateT * TAU * 2.1);
+      // The body swings from arm to arm. The run-up has a clock of its own, so the changes are added up: reading the clock itself would tip the head whenever the hands take over
+      const beat = p.climbing?.holding ? p.climbing.pulls : p.stateT * 4.2,
+        step = beat - this._beat;
+      this._beat = beat;
+      if (Math.abs(step) < 12 * dt) this._swing += step;
+      const reach = Math.sin(Math.PI * this._swing);
       roll += reach * 1.7 * DEG * this.climb;
       x += reach * 0.02 * this.climb;
     }

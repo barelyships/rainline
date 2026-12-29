@@ -4,6 +4,9 @@ import { Kit, F } from '../src/world/kit.js';
 import { CollisionWorld } from '../src/world/collision.js';
 import { Player, MOVE } from '../src/player/controller.js';
 import { Bus } from '../src/core/events.js';
+import { Settings } from '../src/core/settings.js';
+import { CameraRig } from '../src/player/camera.js';
+import { ArmMotion } from '../src/player/hand-motion.js';
 
 const DT = 1 / 120,
   KEYS = { mx: 0, mz: 0, jump: false, sprint: false, slide: false, tether: false, jumpHit: false, slideHit: false, tetherHit: false };
@@ -104,4 +107,47 @@ test('sprinting is faster on the ground and on the wall', () => {
   assert.ok(run(true) > run(false) + 1.5);
   const up = (sprint) => play({ seconds: 4 }, () => ({ mz: 1, sprint })).p.pos.y;
   assert.ok(up(true) > up(false) + 1.5);
+});
+test('every pull of an arm is felt: three to five of them a second', () => {
+  const r = play({ seconds: 5 }, FORWARD),
+    hanging = r.trace.filter((q) => q.state === 'climb' && q.y > MOVE.climbRise + 0.4).length * DT,
+    pulls = r.heard.filter(([e]) => e === 'wallstep').length;
+  assert.ok(r.top > 9, `climbed ${r.top.toFixed(1)} m`);
+  assert.ok(pulls / hanging > 2.5 && pulls / hanging < 6, `${pulls} pulls in ${hanging.toFixed(1)} s`);
+});
+test('whoever climbs sees their hands do it', () => {
+  for (const pitch of [0.25, 0.6]) {
+    const k = new Kit();
+    k.box(0, -1, 0, 80, 1, 80);
+    k.box(0, 0, -10, 30, 60, 20);
+    const bus = new Bus(),
+      p = new Player(new CollisionWorld(k.colliders), k, bus),
+      settings = new Settings({}),
+      rig = new CameraRig(p, bus, settings),
+      arms = new ArmMotion(p, bus, settings);
+    p.teleport(0, 0, 5, 0);
+    p.pitch = pitch;
+    let frames = 0,
+      seen = 0;
+    for (let i = 0; i < 60 * 5; i++) {
+      p.step(DT, { ...KEYS, mz: 1 });
+      p.step(DT, { ...KEYS, mz: 1 });
+      rig.update(1 / 60, 1);
+      arms.update(1 / 60, rig, { wind: 3, gustNow: 0 });
+      if (!p.climbing?.holding) continue;
+      frames++;
+      const high = Math.tan((29 * Math.PI) / 180); // the arms are filmed with a lens of 58 degrees
+      if (
+        arms.arms.some(
+          ({
+            out: {
+              p: [x, y, z],
+            },
+          }) => z < 0 && Math.abs(y) < -z * high && Math.abs(x) < (-z * high * 16) / 9,
+        )
+      )
+        seen++;
+    }
+    assert.ok(frames > 150 && seen / frames > 0.8, `looking up by ${pitch}: a hand in ${Math.round((seen / frames) * 100)} % of ${frames} pictures`);
+  }
 });

@@ -28,6 +28,9 @@ export const esbuildOptions = (o = {}) => ({
 /** Bundles the game (or another entry) into one self-contained HTML string. */
 export async function bundleHTML(o = {}) {
   const r = await esbuild.build(esbuildOptions(o));
+  // the same name twice in one table silently throws the first value away
+  const twice = r.warnings.filter((w) => w.id === 'duplicate-object-key' || w.id === 'duplicate-case');
+  if (twice.length) throw new Error(twice.map((w) => `${w.location?.file}:${w.location?.line} ${w.text}`).join('\n'));
   const js = r.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? '';
   const css = r.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? '';
   const tpl = await readFile(o.template ?? at('src/index.html'), 'utf8');

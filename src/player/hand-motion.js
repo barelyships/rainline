@@ -425,22 +425,34 @@ export class ArmMotion {
     }
   }
 
-  /** Hand over hand up the wall: each hand holds one spot while the body rises past it, then goes for the next. */
+  /** The hands take turns: one holds on to its spot while the body goes past it, the other is already on its way to the next. */
   _climb(a) {
     const p = this.player,
       c = p.climbing,
       f = c ? [-c.nx, -c.nz] : [-Math.sin(p.yaw), -Math.cos(p.yaw)],
       beat = c?.holding ? c.pulls : p.stateT / 0.17,
-      mine = (Math.floor(beat) & 1) === (a.side > 0 ? 0 : 1);
-    if ((mine && a.beat !== Math.floor(beat)) || !a.spot) {
-      // time to let go and reach higher
-      const d = this._ray(this.eye[0], this.eye[1], this.eye[2], f[0], f[1], 1.2) ?? 0.42,
-        up = c?.holding ? (p.vel.y < -0.5 ? -0.12 : 0.34) : clamp(p.vel.y * 0.075, 0.06, 0.45) + 0.05;
-      a.beat = Math.floor(beat);
-      a.spot = [this.eye[0] + f[0] * d - f[1] * a.side * 0.16, this.eye[1] + up + (mine ? 0 : -0.12), this.eye[2] + f[1] * d + f[0] * a.side * 0.16];
-      this._begin(a, 6.5);
+      n = Math.floor(beat),
+      mine = (n & 1) === (a.side > 0 ? 0 : 1),
+      down = c?.holding && p.vel.y < -0.5,
+      [first, last] = down ? [-0.24, 0.46] : [0.46, -0.24]; // height of a hold above the eyes when the hand takes it and when it lets go
+    const at = (up, off) => [
+      this.eye[0] + f[0] * (a.wall - off) - f[1] * a.side * 0.16,
+      this.eye[1] + up,
+      this.eye[2] + f[1] * (a.wall - off) + f[0] * a.side * 0.16,
+    ];
+    if (a.beat !== n || !a.spot) {
+      a.beat = n;
+      a.wall = this._ray(this.eye[0], this.eye[1], this.eye[2], f[0], f[1], 1.2) ?? 0.42;
+      a.spot = at(mine ? first : last, 0);
+      this._begin(a, mine ? 9 : 7);
     }
-    return this._hold(a, a.spot, PALM, [f[0] * 0.25, 1, f[1] * 0.25], [-f[0], 0.25, -f[1]], S.claw, [0.8, -1, 0.25]);
+    const u = beat - n,
+      off = 0.13 * Math.sin(Math.PI * u) * clamp(Math.hypot(p.vel.x, p.vel.y, p.vel.z) * 0.8), // a hand on its way lifts off the wall; one at rest lies on it
+      spot = mine ? a.spot : at(lerp(last, first, smoothstep(0, 0.9, u)), off);
+    const h = this._hold(a, spot, PALM, [f[0] * 0.25, 1, f[1] * 0.25], [-f[0], 0.25, -f[1]], S.claw, [0.8, -1, 0.25]);
+    h.p[1] = Math.min(h.p[1], 0.1); // no higher than the arm can follow, or the end of the sleeve would show
+    h.shoulder = [0.3, -0.4, 0];
+    return h;
   }
 
   // ---- blending -----------------------------------------------------------------------------------------------------
@@ -469,7 +481,7 @@ export class ArmMotion {
     }
     if (dt > 0) {
       if (a.phase === 'leap') {
-        a.off = vsub(vadd(a.p, vmul(a.v, dt)), target.p);
+        a.off = vsub(vadd(a.p, vmul(a.v, Math.min(dt, 0.025))), target.p); // on slow computers a whole picture of the old swing would be far too much
         a.rot = rotationVector(qMul(qMul(turned(vmul(a.w, dt)), a.q), qConj(target.q)));
         a.phase = 'land';
       } else {

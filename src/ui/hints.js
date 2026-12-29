@@ -14,6 +14,7 @@ const LESSONS = [
   { id: 'water', when: (c) => c.sinceSplash < 5 },
   { id: 'move', when: (c) => c.time > 1.4 },
   { id: 'jump', learn: ['jump'], when: (c) => c.ran > 2.2 },
+  { id: 'sprint', when: (c) => c.ran > 9 },
   { id: 'tether', learn: ['tether-on'], when: (c) => c.reach > 0.7 && c.jumps >= 2 },
   { id: 'slide', learn: ['slide', 'roll'], when: (c) => c.hardLandings > 0 || c.ran > 60 },
   { id: 'guide', when: (c) => c.astray > 24 },
@@ -49,6 +50,7 @@ export class HintCoach {
     this.c = {
       time: 0,
       ran: 0,
+      sprinted: 0,
       jumps: 0,
       hops: 0,
       glass: false,
@@ -97,6 +99,8 @@ export class HintCoach {
     c.sinceSplash += dt;
     if (s.speed > 3) c.ran += dt;
     if (c.ran > 1.5) this.learn('move');
+    c.sprinted = s.sprint ? c.sprinted + dt : 0;
+    if (c.sprinted > 0.6) this.learn('sprint');
     c.reach = s.aim?.ok ? c.reach + dt : 0;
     c.glass = !!s.glass;
     c.asked = s.hint ? c.asked + dt : 0;

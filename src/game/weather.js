@@ -92,17 +92,6 @@ export const WEATHER = {
   clear: P({ rain: 0, fog: 0.45, mist: 0.3, wind: 2, gust: 0.15, cloud: 0.2, dark: 0, moon: 0.6, puddle: 0.5 }),
 };
 export const WEATHER_NAMES = ['drizzle', 'steady', 'downpour', 'hail', 'storm', 'mist', 'break'];
-/** What the interface calls them. `break` is the clouds opening and the moon coming out while it still rains. */
-export const WEATHER_LABEL = {
-  drizzle: 'Drizzle',
-  steady: 'Steady rain',
-  downpour: 'Downpour',
-  hail: 'Hail',
-  storm: 'Thunderstorm',
-  mist: 'Mist',
-  break: 'Moonlight',
-  clear: 'Clear',
-};
 
 const NUM = ['rain', 'hail', 'fog', 'mist', 'wind', 'gust', 'cloud', 'dark', 'lightning', 'moon', 'moonEl', 'sat', 'con', 'expo', 'puddle'];
 const VEC = ['moonC', 'tint'];
@@ -126,6 +115,8 @@ export class Weather {
     this.windDir = 0.6; // radians
     this.wx = 0;
     this.wz = 0; // wind vector right now, gusts included
+    this.driftX = 0;
+    this.driftZ = 0; // metres the air has travelled since the beginning: what floats on the wind moves by this
     this.gustNow = 0;
     this.flash = 0; // lightning brightness right now 0..1+
     this.flashDir = [0, 0.4, -1];
@@ -209,6 +200,7 @@ export class Weather {
     const w = this.wind * (0.65 + 0.9 * this.gustNow);
     this.wx = Math.cos(this.windDir) * w;
     this.wz = Math.sin(this.windDir) * w;
+    this.blow(dt);
 
     // lightning: a double flicker, then thunder arrives when the distance says so
     this._flashT += dt;
@@ -233,6 +225,12 @@ export class Weather {
         this.nextShift = this.auto.min + (this.auto.max - this.auto.min) * this.rand();
       }
     }
+  }
+
+  /** Carries everything that floats a little further. */
+  blow(dt) {
+    this.driftX += this.wx * dt;
+    this.driftZ += this.wz * dt;
   }
 
   strike(power = 0.6 + 0.7 * this.rand(), dist = 300 + 1500 * this.rand(), az = this.rand() * Math.PI * 2) {

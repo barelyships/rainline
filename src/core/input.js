@@ -337,7 +337,7 @@ export class Input {
     // defaultPrevented: a menu already used this key, for example Escape to resume. It must not pause again a moment later.
     if (e.defaultPrevented || e.metaKey || e.altKey || e.isComposing) return;
     learnLabel(e);
-    const action = KEYS[e.code];
+    const action = KEYS[e.code] ?? (e.key?.toLowerCase() === 'm' ? 'mute' : undefined); // on a French keyboard the M sits elsewhere
     if (e.ctrlKey && !this.active) return; // in the menus the browser keeps its shortcuts; while playing, Ctrl is a key like any other
     if (!action || e.target.closest?.('textarea, input[type=text]')) return;
     if (action === 'mute') {
@@ -416,7 +416,7 @@ export class Input {
       await new Promise((r) => setTimeout(r, 200));
     }
     if (this.active && !this.free) {
-      this.blocked = clicked; // refused in spite of a click is final; otherwise (Escape does not count as one) the next click will do
+      this.blocked = clicked && (navigator.userActivation?.isActive ?? true); // refused in spite of a click is final; otherwise (Escape does not count as one) the next click will do
       this._describe();
     }
     return 'drag';
@@ -581,9 +581,9 @@ function panelWants(e) {
   return !!e.target.closest?.('button, input') && !/^(Key|Shift|Control)/.test(e.code);
 }
 
-/** In fullscreen Chrome and Edge can leave every key to the page, Ctrl+W included. Elsewhere this does nothing. */
+/** In fullscreen Chrome and Edge can leave every key to the page, Ctrl+W included. Elsewhere this does nothing. Not Tab: a locked key is gone for Alt+Tab as well. */
 function lockKeys() {
-  if (document.fullscreenElement) navigator.keyboard?.lock?.(Object.keys(KEYS).filter((code) => code !== 'Escape')).catch(() => {});
+  if (document.fullscreenElement) navigator.keyboard?.lock?.(Object.keys(KEYS).filter((code) => code !== 'Escape' && code !== 'Tab')).catch(() => {});
   else navigator.keyboard?.unlock?.();
 }
 
@@ -602,7 +602,12 @@ function learnLabel(e) {
 
 const PLAIN = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', Escape: 'Esc', Tab: 'Tab' };
 /** The label of a physical key: keyLabel('KeyW') is 'W' on most keyboards and 'Z' on a French one. */
-export const keyLabel = (code) => PLAIN[code] ?? (labels.get(code) ?? code.replace('Key', '')).toUpperCase();
+export function keyLabel(code) {
+  if (PLAIN[code]) return PLAIN[code];
+  // Firefox and Safari do not tell what is printed on a key before it has been pressed. Whoever runs with Z Q S D has a French keyboard, and there A sits where Q would be
+  if (code === 'KeyQ' && !labels.has(code) && labels.get('KeyA')?.toLowerCase() === 'q') return 'A';
+  return (labels.get(code) ?? code.replace('Key', '')).toUpperCase();
+}
 
 const PAD_NAMES = {
   xbox: { jump: 'A', sprint: 'the left stick', slide: 'B', tether: 'RT', hint: 'Y', respawn: 'View', pause: 'Menu' },

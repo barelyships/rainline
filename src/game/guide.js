@@ -126,7 +126,9 @@ class Net {
   _link(a, b, cost) {
     const i = this.roofAt(a[0], a[1] + 1, a[2]),
       j = this.roofAt(b[0], b[1] + 1, b[2]);
-    if (i >= 0 && j >= 0 && i !== j) this.nodes[i].ways.push({ to: j, cost, a: [...a], b: [...b], gap: hypot(a[0] - b[0], a[2] - b[2]) });
+    // the upper end has to be within reach of that roof: the cable home from the top of the Spire is not a way out of its terrace
+    if (i >= 0 && j >= 0 && i !== j && a[1] - this.nodes[i].y < 12)
+      this.nodes[i].ways.push({ to: j, cost, a: [...a], b: [...b], gap: hypot(a[0] - b[0], a[2] - b[2]) });
   }
   /** Rising air reaches every roof around it that is not much higher than its top. */
   _lift({ p, h, gate }) {

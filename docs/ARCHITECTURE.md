@@ -63,7 +63,8 @@ one and leaves alleys of two to five metres. It keeps the named canals open (`CA
 falls can climb back up.
 
 **The skyscrapers.** Twelve of them can be climbed (`src/world/balconies.js`): a gallery all the way round every 9.6 m, red ladders from each one to the next, balconies, two columns of warm air, and
-the switch for the crown on the roof. `npm run towers` sends a climber up every one of them.
+the switch for the crown on the roof. Everything above y = 150 within 17 m of a tower's middle listens to that switch instead of the district's lantern (`power()` in `src/render/common.js`); `gild()` in
+`src/world/future.js` hangs up the golden lamps, a colour nothing else on the skyline uses. `npm run towers` sends a climber up every one of them.
 
 **The surf runs.** `src/world/catchers.js` builds gutters of steep glass along any smooth path; `src/world/districts/runs.js` lays six of them through the city. The panes overlap like shingles, so that
 no edge ever faces the rider. `npm run surf` rides them all, `node tools/corridor.mjs` tells whether a path is free.

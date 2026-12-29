@@ -2,16 +2,19 @@
 
 export const INTRO = ['The rain started eleven years ago.', 'The streets went first.', 'We moved up.'];
 
+/** Said after the first lantern, whichever it is. */
+export const FIRST = 'Four more. The glove will wake up as you go.';
 export const LETTER = 'If you are reading this, I went up. The lanterns are yours now. So is the glove. Mind the bird. - Aunt Wren';
 
 /** Shown as subtitles the first time a move becomes useful. {jump} etc. are replaced by the current key names. */
 export const HINTS = {
-  move: 'Run. Hold {sprint} to sprint. The roofs are wet. You will be fine.',
+  move: 'Run. The roofs are wet. You will be fine.',
+  sprint: 'Hold {sprint} to run faster.',
   jump: '{jump} to jump. Edges are friendlier than they look.',
   tether: 'Hold {tether} to throw the tether. Let go to fly.',
   slide: 'Hold {slide} to slide. Do it just before you land and you will roll.',
   wall: 'Run at a wall and keep going. The glove holds on to almost anything.',
-  hop: 'Keep {jump} held down and you keep hopping. Swing your view from side to side and you get faster.',
+  hop: 'Keep {jump} held down and you keep hopping. Let go of forward, steer left or right and turn the same way: you get faster with every hop.',
   surf: 'Steep glass: steer into it and you stay on it. You go where you look.',
   guide: 'Hold {hint} and look for red. Or follow the swift.',
   water: 'You only ever get wet.',
@@ -22,7 +25,7 @@ export const LANTERNS = {
     name: 'Saltmarket',
     goal: 'Light the Saltmarket lantern',
     weather: 'drizzle',
-    say: ['There. Hear that? The whole street just exhaled.', 'Four more. The glove will wake up as you go.'],
+    say: ['There. Hear that? The whole street just exhaled.'],
   },
   gantries: {
     name: 'The Gantries',
@@ -77,6 +80,7 @@ export const ENDING_AFTER = 'Go back down whenever you like. It is better once y
 
 /** Notes hidden around the city, by id. Districts place them with kit.note(id, x, y, z). */
 export const NOTES = {
+  letter: LETTER,
   s1: 'Day 40. Everybody is buying umbrellas. Buy boots.',
   s2: 'If you fall, you get wet. That is the entire penalty. Jump anyway.',
   s3: 'Mrs. Adeyemi on the sixth floor leaves her window lit so the gulls can find it. Wave.',

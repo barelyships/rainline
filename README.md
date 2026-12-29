@@ -13,13 +13,14 @@ Or just stand on a roof for a while and listen.
 
 | | |
 |---|---|
-| ![Surfing down a glass gutter between the neon signs of Lanternway](docs/images/neon.jpg) | ![Running along a ferry board](docs/images/ferry-board.jpg) |
-| ![The Old Bridge at night](docs/images/bridge.jpg) | ![The High Meadow: round islands of grass, and an oak full of lights](docs/images/meadow.jpg) |
+| ![The first roof: somebody in a yellow raincoat runs towards the Spire](docs/images/roofs.jpg) | ![Surfing down a glass gutter between the neon signs of Lanternway](docs/images/neon.jpg) |
+| ![The Old Bridge in the rain](docs/images/bridge.jpg) | ![The High Meadow: round islands of grass, and an oak full of lights](docs/images/meadow.jpg) |
+| ![Climbing a red ladder high above the city, with a look across to the Spire](docs/images/climb.jpg) | ![The Honeycomb with its crown lit and the spiral of glass around it](docs/images/crown.jpg) |
 
 **Things to do that nobody asks you to do**
 
 * **Climb the skyscrapers.** All twelve, by ladder, by hand or on the warm air that rises beside them, past the balconies of the people who live there. On every roof is a
-  switch for the light in the crown.
+  switch: throw it, and the top of the tower turns gold for the whole city to see.
 * **Surf back down.** Six long gutters of steep glass carry the rain from the towers to the cisterns: once round the Honeycomb five times, once through the neon of
   Broadwater, once straight into the largest mirror in town. Lean into the glass and go where you look.
 * **Hop.** Hold the jump key, strafe, and turn into it. If your hands remember Counter-Strike, they are right.
@@ -45,7 +46,7 @@ Falling is allowed: you only ever get wet.
 
 Everything you see and hear is computed when the page opens. There are no textures, models, samples or fonts to download apart from one typeface inside the file.
 
-* **A city of 250,000 pieces**, 780 by 700 metres, in about 280 draw calls a frame: instanced shapes, one shader, nine places planned by hand and written as code
+* **A city of 250,000 pieces**, 780 by 700 metres, in about 400 draw calls a frame, reflections included: instanced shapes, one shader, nine places planned by hand and written as code
   ([`src/world/districts`](src/world/districts)), and a small program that puts houses into the gaps between them. Windows are traced rooms behind recessed glass,
   not pictures of windows.
 * **Wet light.** Planar reflections at the height of your feet, puddles that fill the low places, a walk through the height map so that the flooded

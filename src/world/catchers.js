@@ -89,8 +89,8 @@ export function catcher(
       // The panes overlap like shingles, laid so that no edge ever faces the one who comes down: where the way turns towards a pane, the next one starts
       // early, hidden behind this one; where it turns away, the next one starts late, and this one runs on in front of it.
       const reach = (f, g) => (tall + channel / 2) * Math.tan(Math.acos(clamp(vdot(f.d, g.d), -1, 1)) / 2) + 0.02,
-        towards = (f, g) => vdot(g.d, normal(f, side)) < 0;
-      const start = before ? (towards(before, { d }) ? -reach(before, { d }) : reach(before, { d })) : 0,
+        towards = (f, g) => vdot(g.d, normal(f, side)) > 0;
+      const start = before ? (towards(before, { d }) ? -reach(before, { d }) - tall * Math.abs(d[1]) : reach(before, { d })) : 0,
         end = after ? (towards({ s, u }, after) ? 1 : 2.2) * reach({ d }, after) : 0;
       const along = (start + L + end) / 2 - L / 2,
         deep = 0.3,

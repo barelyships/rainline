@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { G, LANTERNS } from './common.js';
 import { noiseTexture, waterTexture } from './textures.js';
-import { Sky } from './sky.js';
+import { Sky, TRI } from './sky.js';
 import { City, LOD, WALLS } from './city.js';
 import { Lighting, bakeQuick, volumeTexture } from './lighting.js';
 import { forge, LAYERS, TILE, PROPS } from './forge.js';
@@ -12,11 +12,12 @@ import { Post } from './post.js';
 import { signAtlas } from './sign-atlas.js';
 import { clamp, lin, lerp } from '../core/m.js';
 
+/** refl: size of the mirrored picture; mirror: how far it reaches, in metres; env: a side of the surroundings cube is refreshed every so many frames. */
 export const QUALITY = {
-  low: { focus: false, prepass: false, lamps: 4, dpr: 0.8, msaa: 0, refl: 0.34, shadow: 1024, ao: false, volume: false, drops: 5000 },
-  medium: { focus: false, prepass: true, lamps: 4, dpr: 1, msaa: 4, refl: 0.4, shadow: 1536, ao: false, volume: true, drops: 9000 },
-  high: { focus: true, prepass: true, lamps: 8, dpr: 1.5, msaa: 4, refl: 0.5, shadow: 2048, ao: true, volume: true, drops: 14000 },
-  ultra: { focus: true, prepass: true, lamps: 8, dpr: 2, msaa: 4, refl: 0.75, shadow: 2048, ao: true, volume: true, drops: 22000 },
+  low: { focus: false, dpr: 0.8, msaa: 0, refl: 0.34, mirror: 170, env: 3, shadow: 1024, ao: false, volume: false, drops: 5000 },
+  medium: { focus: false, dpr: 1, msaa: 4, refl: 0.4, mirror: 300, env: 2, shadow: 1536, ao: false, volume: true, drops: 9000 },
+  high: { focus: true, dpr: 1.5, msaa: 4, refl: 0.5, mirror: 300, env: 2, shadow: 2048, ao: true, volume: true, drops: 14000 },
+  ultra: { focus: true, dpr: 2, msaa: 4, refl: 0.75, mirror: 400, env: 1, shadow: 2048, ao: true, volume: true, drops: 22000 },
 };
 const MOONLIGHT = 0.16; // full moonlight on a white wall, next to a wall lamp at 1
 const WORLD = { x: 65, z: -57, size: 860 }; // what the height map covers: its middle, and metres from edge to edge
@@ -64,7 +65,7 @@ export class Renderer {
     this.reflY = 0;
     this.reflTarget = 0;
     this.scale = 1;
-    this.shadowKey = '';
+    this.shadowKey = null;
     this.setQuality(quality);
   }
 
@@ -78,11 +79,11 @@ export class Renderer {
     d.magFilter = d.minFilter = THREE.LinearFilter;
     G.uShadow.value = d;
     G.uShadowK.value.z = 1 / this.q.shadow;
-    this.shadowKey = '';
+    this.shadowKey = null; // not even an empty one yet
     if (this.city) {
-      this.city.setLamps(this.q.lamps);
       this.city.reach = LOD[name];
     }
+    this.rain?.setDrops(this.q.drops);
     if (this.w) this.resize(this.w, this.h, this.dpr);
   }
 
@@ -128,7 +129,8 @@ export class Renderer {
     });
     await tick(0, 'Painting the signs');
     G.uSigns.value = o.signs ?? (await signAtlas(small ? 2048 : 4096));
-    this.rain = new Rain(this.q.drops);
+    this.rain = new Rain(QUALITY.ultra.drops);
+    this.rain.setDrops(this.q.drops);
     this.fx.add(this.rain.group, this.sky.mesh);
     this.reflSky = new THREE.Scene();
     this.reflSky.add(this.sky.meshRefl);
@@ -146,9 +148,9 @@ export class Renderer {
       this.heightRT.dispose();
       for (const u of ['uLightData', 'uLightGrid', 'uLightShadow', 'uVol', 'uVolD']) G[u].value.dispose();
     }
-    this.city = new City(kit, this.q.lamps);
+    this.city = new City(kit);
     this.city.reach = LOD[this.qualityName];
-    this.shadowKey = '';
+    this.shadowKey = null;
     this.envPrimed = false;
     if (this.city.glass) this.fx.add(this.city.glass);
     if (this.city.halos) this.fx.add(this.city.halos);
@@ -230,6 +232,7 @@ export class Renderer {
     G.uPuddle.value = w.puddle;
     G.uHailCover.value = w.hailCover;
     G.uWind.value.set(w.wx, w.wz);
+    G.uDrift.value.set(w.driftX ?? 0, w.driftZ ?? 0);
     G.uFlash.value = w.flash * 1.5;
     G.uFlashDir.value.set(...w.flashDir).normalize();
     // moonlight down here; the rising sun once the clouds are below
@@ -285,6 +288,19 @@ export class Renderer {
   }
 
   _shadow() {
+    const light = G.uSunCol.value;
+    if (light.x + light.y + light.z < 0.03) {
+      // behind thick clouds the moon throws no shadow anybody could see
+      G.uShadowK.value.x = 0;
+      if (this.shadowKey === null) {
+        // but the map has to exist, or the graphics card refuses every shader that could look at it
+        this.gl.setRenderTarget(this.shadowRT);
+        this.gl.clear();
+      }
+      this.shadowKey = '';
+      return;
+    }
+    G.uShadowK.value.x = Math.min(1, (light.x + light.y + light.z - 0.03) / 0.008); // it comes and goes softly
     const d = G.uSunDir.value,
       p = this.cam.position,
       step = 24,
@@ -319,16 +335,33 @@ export class Renderer {
     m.projectionMatrixInverse.copy(c.projectionMatrixInverse);
     G.uReflM.value.multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse);
     G.uReflK.value.set(1, h, 6, 26);
-    this.city.select('refl', c.position, 300, h);
+    this.city.select('refl', c.position, this.q.mirror, h);
     this.gl.setRenderTarget(this.refl);
     this.gl.clear();
+    this.refl.texture.mipmapsAutoUpdate = false; // the smaller copies are made once, at the end
     this.gl.render(this.city.scene, m);
     if (this.world.children.length) this.gl.render(this.world, m);
+    this.refl.texture.mipmapsAutoUpdate = true;
     this.gl.render(this.reflSky, m);
   }
 
-  /** Draws one hidden frame with everything switched on, so that no shader is compiled in the middle of play. */
+  /** Hands all shaders to the driver in one go and waits. One after the other they would take many times as long, with the page frozen all the while. */
+  async _compile() {
+    const found = new Set(),
+      add = (m) => {
+        for (const q of [m].flat()) if (q?.isMaterial) found.add(q);
+      };
+    for (const s of [this.city.scene, this.world, this.fx, this.reflSky, this.envSky, this.hands?.scene]) s?.traverse((o) => add(o.material));
+    for (const m of [this.city.mat, this.city.reflMat, this.city.prepassMat, this.city.depthMat]) add(m);
+    for (const owner of [this.sky, this.post, this.post.cinema]) for (const pass of Object.values(owner)) add(pass?.material);
+    const all = new THREE.Scene();
+    for (const m of found) all.add(new THREE.Mesh(TRI, m));
+    await this.gl.compileAsync(all, this.cam);
+  }
+
+  /** Compiles everything, then draws one hidden frame with everything switched on, so that nothing is prepared in the middle of play. */
   async warm(view, w) {
+    await this._compile();
     const hands = this.showHands;
     this.showHands = !!this.hands;
     this.render(view, { ...w, rain: 1, hail: 1, tint: w.tint }, { freshEnv: true });
@@ -337,6 +370,8 @@ export class Renderer {
   }
 
   _environment(all) {
+    this.envTick = (this.envTick ?? 0) + 1;
+    if (!all && this.envTick % this.q.env) return;
     const c = this.envCam,
       y = G.uReflK.value.y,
       cams = c.children;
@@ -374,19 +409,26 @@ export class Renderer {
     this._mirror();
     this.city.select('main', c.position);
     this.rain.update(w, o.vel ?? { x: 0, y: 0, z: 0 }, (2 * Math.tan((c.fov * Math.PI) / 360)) / this.main.height);
-    r.setRenderTarget(this.main);
+    const { main } = this,
+      { samples } = main,
+      hands = this.hands && this.showHands;
+    r.setRenderTarget(main);
     r.clear();
-    if (this.q.prepass) {
-      this.city.scene.overrideMaterial = this.city.prepassMat;
-      c.layers.set(WALLS);
-      r.render(this.city.scene, c);
-      c.layers.set(0);
-      this.city.scene.overrideMaterial = null;
-    } // so that what stands behind a wall is never shaded
+    // After every render() into an antialiased picture three.js boils it down to a plain one, a copy of the whole screen each time.
+    // Nobody looks before the last layer is on, so until then the picture pretends to be plain already.
+    main.samples = 0;
+    // depth of the walls first, so that what stands behind one is never shaded
+    this.city.scene.overrideMaterial = this.city.prepassMat;
+    c.layers.set(WALLS);
+    r.render(this.city.scene, c);
+    c.layers.set(0);
+    this.city.scene.overrideMaterial = null;
     r.render(this.city.scene, c);
     if (this.world.children.length) r.render(this.world, c);
+    if (!hands) main.samples = samples;
     r.render(this.fx, c);
-    if (this.hands && this.showHands) r.render(this.hands.scene, this.hands.cam); // their projection puts them in front of everything, and the depth of the city stays intact for the passes below
+    main.samples = samples;
+    if (hands) r.render(this.hands.scene, this.hands.cam); // their projection puts them in front of everything, and the depth of the city stays intact for the passes below
     this.post.render(this.main, c, w, { rush: view.rush, ...o }, null);
   }
 }

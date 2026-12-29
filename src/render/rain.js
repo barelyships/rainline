@@ -30,7 +30,9 @@ vec3 dropLight(vec3 p, vec3 vd, float pw) {
 const V = `${GLSL_HEAD}${GLSL_UNIFORMS}
 uniform mat4 viewMatrix, projectionMatrix; in vec3 position; in vec4 aR;
 ${GLSL_WORLD}${GLSL_LAMPS}${DROP}
-const vec4 GONE = vec4(2.0, 2.0, 2.0, 1.0);`;
+const vec4 GONE = vec4(2.0, 2.0, 2.0, 1.0);
+/** A place in the world for something that is only needed near the camera: of all the points that repeat every "size" metres it is the closest one. h: 0..1. It stays put while you run past. */
+vec2 around(vec2 h, float size) { vec2 p = h * size; return p + size * floor((uCam.xz - p) / size + 0.5); }`;
 
 /** n instances of a small base mesh, each with four random numbers. */
 function points(n, position, index) {
@@ -83,6 +85,27 @@ function sheetTexture(n = 512) {
   return t;
 }
 
+const SPLASH = 0.17,
+  HAIL = 0.22; // of the number of drops
+
+/** A hailstone: 80 triangles that share their 42 corners, instead of 240 corners that each have to be worked out. */
+function ball() {
+  const all = new THREE.IcosahedronGeometry(1, 1).attributes.position,
+    seen = new Map(),
+    points = [],
+    index = [];
+  for (let i = 0; i < all.count; i++) {
+    const p = [all.getX(i), all.getY(i), all.getZ(i)],
+      key = p.map((v) => v.toFixed(4)).join();
+    if (!seen.has(key)) {
+      seen.set(key, points.length / 3);
+      points.push(...p);
+    }
+    index.push(seen.get(key));
+  }
+  return { points, index };
+}
+
 export class Rain {
   constructor(count = 14000) {
     this.group = new THREE.Group();
@@ -116,7 +139,7 @@ uniform vec3 uCamVel; out vec2 vP; flat out vec4 vC; flat out vec2 vB;
 void main() {
   float ring = aR.w; bool near = ring < 0.38, mid = ring < 0.78; vec3 box = near ? vec3(7.0, 7.0, 7.0) : mid ? vec3(20.0, 16.0, 20.0) : vec3(52.0, 30.0, 52.0);
   float big = fract(aR.w * 31.7), speed = 7.0 + 3.6 * big; vec3 vel = vec3(uWind.x, -speed, uWind.y);
-  vec3 p = aR.xyz * box + vel * uTime; p = mod(p - uCam + box * 0.5, box) - box * 0.5 + uCam;
+  vec3 p = aR.xyz * box + vec3(uDrift.x, -speed * uTime, uDrift.y); p = mod(p - uCam + box * 0.5, box) - box * 0.5 + uCam;
   if (step(fract(aR.w * 913.7), saturate(uRain * 0.95 + 0.02)) * step(topHeight(p.xz), p.y + 0.15) < 0.5) { gl_Position = GONE; return; }
   vec3 rel = vel - uCamVel, dir = normalize(rel), toC = uCam - p; float d = length(toC); vec3 vd = -toC / d, side = normalize(cross(dir, toC));
   float len = length(rel) * (0.012 + 0.008 * big) * (near ? 1.0 : mid ? 1.4 : 2.2);
@@ -165,12 +188,12 @@ void main() {
 
     // ---- splashes: a little crown and six droplets thrown out on real parabolas
     this.splashes = mesh(
-      points(Math.round(count * 0.17), ...quads(7)),
+      points(Math.round(count * SPLASH), ...quads(7)),
       /* glsl */ `${V}
 out vec2 vP; flat out vec4 vC; flat out float vCrown;
 void main() {
   float life = 0.24 + 0.12 * aR.z, t = uTime / life + aR.w * 91.0, n = floor(t), f = t - n; vec2 h = hash22(vec2(n * 0.731 + aR.x * 517.0, aR.y * 311.0 + n * 0.17));
-  float R = mix(3.2, 11.0, step(0.42, aR.z)); vec2 xz = floor(uCam.xz / R) * R + (h * 3.0 - 1.0) * R; float y = topHeight(xz); vec3 p = vec3(xz.x, y + 0.006, xz.y), toC = uCam - p; float d = length(toC);
+  float R = mix(3.2, 11.0, step(0.42, aR.z)); vec2 xz = around(h, 3.0 * R); float y = topHeight(xz); vec3 p = vec3(xz.x, y + 0.006, xz.y), toC = uCam - p; float d = length(toC);
   if (aR.w > saturate(uRain * 0.95) || y > uCam.y + 1.0 || y < 1.0 || d > 24.0) { gl_Position = GONE; return; }
   float big = 0.55 + 0.75 * fract(aR.x * 7.7), i = position.z; vec3 w, side = normalize(cross(vec3(0.0, 1.0, 0.0), toC)); float size, a;
   if (i < 0.5) { // crown
@@ -192,14 +215,14 @@ void main() {
     );
 
     // ---- hail: falls, takes two shrinking bounces, lies still, melts
-    const ico = new THREE.IcosahedronGeometry(1, 1).attributes.position;
+    const ico = ball();
     this.hail = mesh(
-      points(Math.round(count * 0.22), ico.array, [...Array(ico.count).keys()]),
+      points(Math.round(count * HAIL), ico.points, ico.index),
       /* glsl */ `${V}
 out vec3 vN; flat out vec4 vC;
 void main() {
   float life = 1.5 + aR.z, t = uTime / life + aR.w * 57.0, n = floor(t), f = (t - n) * life; vec2 h = hash22(vec2(n * 0.37 + aR.x * 131.0, aR.y * 77.0 + n * 0.71));
-  float R = mix(4.0, 15.0, step(0.5, aR.z)); vec2 xz = floor(uCam.xz / R) * R + (h * 3.0 - 1.0) * R; float tf = 0.62, vy = 17.0, y0 = topHeight(xz), b1 = 0.24, b2 = 0.13; vec3 p, v = vec3(uWind.x, -vy, uWind.y); vec2 g = (hash22(h * 91.0) - 0.5) * 1.6;
+  float R = mix(4.0, 15.0, step(0.5, aR.z)); vec2 xz = around(h, 3.0 * R); float tf = 0.62, vy = 17.0, y0 = topHeight(xz), b1 = 0.24, b2 = 0.13; vec3 p, v = vec3(uWind.x, -vy, uWind.y); vec2 g = (hash22(h * 91.0) - 0.5) * 1.6;
   if (f < tf) p = vec3(xz - uWind * (tf - f), y0 + vy * (tf - f)).xzy;
   else { float k = f - tf, y = k < b1 ? 14.4 * k * (b1 - k) : k < b1 + b2 ? 14.4 * (k - b1) * (b1 + b2 - k) : 0.0; vec2 q = xz + g * min(k, b1 + b2) * 1.4; p = vec3(q.x, y0 + 0.006 + y, q.y); }
   vec3 toC = uCam - p; float d = length(toC), s = (0.0045 + 0.0045 * aR.x) * (1.0 - smoothstep(life - 0.3, life, f)) * (1.0 + d * 0.035);
@@ -211,6 +234,16 @@ void main() {
 in vec3 vN; flat in vec4 vC; out vec4 fragColor;
 void main() { vec3 n = normalize(vN); fragColor = vec4(vC.rgb * (0.7 + 0.5 * n.y) * vec3(0.93, 0.98, 1.04), vC.a); }`,
     );
+  }
+
+  /** How many drops are drawn, as part of the quality settings; the rest wait. */
+  setDrops(n) {
+    const some = (m, share) => {
+      m.geometry.instanceCount = Math.min(m.geometry.attributes.aR.count, Math.round(n * share));
+    };
+    some(this.streaks, 1);
+    some(this.splashes, SPLASH);
+    some(this.hail, HAIL);
   }
 
   update(weather, vel, pixel) {

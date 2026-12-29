@@ -21,6 +21,9 @@ export const DEFAULTS = {
   touch: 'auto',
 };
 
+/** Is there anything to carry on with? */
+export const hasProgress = ({ lanterns, notes, crowns, finished }) => finished || lanterns.length + notes.length + crowns.length > 0;
+
 export class Settings {
   constructor(over = {}) {
     let saved = {};

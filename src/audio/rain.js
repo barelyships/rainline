@@ -303,7 +303,7 @@ export class Rain {
     const gust = 1 + 1.1 * (w.gustNow - 0.5 * w.gust) + 0.35 * this.surge,
       outside = 1 - 0.45 * cover;
     const breath = (seed, depth, pace) => 1 + depth * noise1(t * pace, seed);
-    this._level('low', ({ seed }) => mix.low * gust * outside * breath(seed, 0.3, 0.11));
+    this._level('low', ({ seed }) => (mix.low * gust * outside + 0.07 * above) * breath(seed, 0.3, 0.11)); // above the clouds it is a murmur from far below
     this._level('high', ({ seed }) => mix.high * gust * outside * breath(seed, 0.3, 0.13));
     this._level('dense', ({ seed }) => mix.dense * gust * outside * breath(seed, 0.2, 0.17));
     this._level('sparse', () => mix.sparse * outside * (1 - 0.7 * cover));

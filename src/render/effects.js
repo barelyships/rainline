@@ -949,7 +949,7 @@ void main() {
   vec3 v = vW - uCam; float d = length(v); v /= d; float z = vP.y, R = vA.w + z * vC.w, x = vP.x / R, across = length(cross(v, vA.xyz));
   float a = exp(-2.2 * x * x) / (R * max(across, 0.10)) * exp(-z * 0.0055) * smoothstep(0.0, 1.2, z) * (1.0 - smoothstep(0.55, 1.0, z / ${THROW}.0)) * smoothstep(0.8, 9.0, d) * vB;
   // what makes it visible: drifting veils of rain, and near you the single drops falling through it
-  float veil = texture(uNoise, vW.xz * 0.010 + vW.y * 0.013 + uWind * uNow * 0.0012).r, fall = texture(uNoise, vec2(dot(vW.xz, vec2(0.71, -0.62)) * 0.31, vW.y * 0.030 + uNow * 0.30)).g;
+  float veil = texture(uNoise, vW.xz * 0.010 + vW.y * 0.013 + uDrift * 0.0012).r, fall = texture(uNoise, vec2(dot(vW.xz, vec2(0.71, -0.62)) * 0.31, vW.y * 0.030 + uNow * 0.30)).g;
   float drops = pow(texture(uNoise, vec2(dot(vW.xz, vec2(-0.62, 0.71)) * 1.3, vW.y * 0.055 + uNow * 0.62)).g, 7.0) * 9.0 * smoothstep(70.0, 10.0, d) * uRain;
   a *= (0.35 + 0.75 * uRain + uFog.x * 45.0 + uHail * 0.4) * (0.35 + 1.1 * veil) * (0.7 + 0.6 * fall) + drops * 0.35;
   fragColor = vec4(sane(vC.rgb * a * exp(-fogDepth(uCam, v, d) * 0.55)), 0.0);
@@ -1157,6 +1157,7 @@ class Vapour {
       g = quads(n, { aR: 4 }, THREE.StaticDrawUsage);
     for (let i = 0; i < n * 4; i++) g.userData.data.array[i] = rand();
     const four = () => U(Array.from({ length: VENTS + DRAFTS }, () => new THREE.Vector4()));
+    this.seats = [];
     this.uAt = four();
     this.uHow = four();
     this.mesh = airMesh(
@@ -1172,7 +1173,8 @@ void main() {
     float T = 1.1 + how.x / 1.4, f = fract(uNow / T + (float(id % ${PUFFS}) + aR.x * 0.7) / ${PUFFS}.0), a = aR.y * 6.28 + (aR.z - 0.5) * f * 2.5, r = at.w * (0.9 + 4.2 * pow(f, 0.75)) * (0.75 + 0.5 * aR.w); mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
     p = at.xyz + vec3(0.0, how.x * (1.0 - pow(1.0 - f, 1.7)), 0.0) + wind * T * f * f * 0.42 + vec3(sin(f * 6.0 + aR.y * 40.0), 0.0, cos(f * 5.0 + aR.w * 40.0)) * at.w * f * 0.9;
     vec2 q = m * position.xy; vec3 toC = uCam - p; float d = length(toC);
-    vC = vec4(mistLight(p) * 2.3, how.y * how.z * smoothstep(0.0, 0.08, f) * pow(1.0 - f, 1.5) * 0.55 * smoothstep(0.4, 2.2, d)); // light bounces about inside it, so it is brighter than a wall vK = vec4(0.0, aR.w, f, r); vL = transpose(m) * vec2(dot(to, right), dot(to, over));
+    vC = vec4(mistLight(p) * 2.3, how.y * how.z * smoothstep(0.0, 0.08, f) * pow(1.0 - f, 1.5) * 0.55 * smoothstep(0.4, 2.2, d)); // light bounces about inside it, so it is brighter than a wall
+    vK = vec4(0.0, aR.w, f, r); vL = transpose(m) * vec2(dot(to, right), dot(to, over));
     gl_Position = project(p + (right * q.x + over * q.y) * r); vC *= vec4(vec3(clearTo(p)), clearTo(p));
   } else {
     bool wisp = aR.w > 0.82; float v = how.y * (wisp ? 0.45 : 0.6 + 0.45 * aR.z), T = how.x / v, f = fract(uNow / T + aR.x), a = aR.y * 6.28 + f * how.x * 0.20 * (0.5 + aR.z), R = at.w * sqrt(fract(aR.w * 57.3)) * (0.85 + 0.25 * f), s = sin(a), c = cos(a);
@@ -1209,8 +1211,15 @@ void main() {
       for (const s of list) s.d = Math.hypot(s.p[0] - c.x, s.p[1] - c.y, s.p[2] - c.z);
       list.sort((a, b) => a.d - b.d);
       const edge = Math.min(reach, list[most]?.d ?? reach); // whatever is about to lose its place has faded out by then
+      // a vent keeps its place among the uniforms for as long as it is near: the shape of its puffs belongs to the place
+      const seats = (this.seats[w] ??= new Array(most).fill(null)),
+        near = new Set(list.slice(0, most));
+      seats.forEach((s, i) => {
+        if (!near.delete(s)) seats[i] = null;
+      });
+      for (const s of near) seats[seats.indexOf(null)] = s;
       for (let i = 0; i < most; i++) {
-        const s = list[i],
+        const s = seats[i],
           on = s ? 1 - smoothstep(edge * 0.75, edge, s.d) : 0;
         if (s) {
           this.uAt.value[from + i].set(s.p[0], s.p[1], s.p[2], s.r);
@@ -1584,12 +1593,22 @@ class Notes {
       const m = new THREE.Mesh(g, this.idle);
       m.position.set(...p);
       m.rotation.y = i * 2.4;
-      m.userData = { id, p };
+      m.userData = { id, p, turn: i * 2.4 };
       m.frustumCulled = true;
       this.world.add(m);
       return m;
     });
     this.off = [bus.on('note', ({ id }) => this.take(id))];
+  }
+  /** Back to their places, all but the ones that have been found. */
+  reset(found = []) {
+    this.taken = new Set(found);
+    this.open = null;
+    for (const m of this.sheets) {
+      m.material = this.idle;
+      m.position.set(...m.userData.p);
+      m.rotation.set(0, m.userData.turn, 0);
+    }
   }
   take(id) {
     const m = this.sheets.find((s) => s.userData.id === id);
@@ -1764,7 +1783,7 @@ export class Effects {
   _bird(dt, time, goal) {
     const { guide, swift: b, rand: r, finale: f, player } = this,
       home = f && this.above > 0.6 && Math.hypot(player.pos.x - f.p[0], player.pos.y - f.p[1], player.pos.z - f.p[2]) < 30; // at the very end it has a chair of its own
-    guide.target(goal?.p ?? null);
+    guide.target((goal?.lead && player.pos.y < goal.lead[1] + 3 ? goal.lead : goal?.p) ?? null);
     if (home !== this.home) {
       this.home = home;
       guide.sit(home ? f.perch.p : null, home ? f.perch.face : null);

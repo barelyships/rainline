@@ -192,6 +192,7 @@ export class UI {
 
   /** Puts the water and the screens where the current mode wants them. Nothing moves before the opening is over. */
   _arrange() {
+    if (this.mode !== 'photo') this.photo.hide(false); // whoever leaves with the panel hidden wants to see the next one
     const { mode, screens } = this;
     if (this.failed || this.opening.phase !== 'done' || mode === 'loading') return;
     const name = { title: 'title', pause: 'pause', photo: 'photo', ending: this.finale && 'ending' }[mode];
