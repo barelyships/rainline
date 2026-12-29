@@ -431,7 +431,7 @@ class Game {
         title: mode === 'title' || mode === 'loading',
         night: w.night,
         ending: d.ending,
-        time: t,
+        time: d.clock, // stands still in menus, as the lanterns do
       }),
     );
     this.ui.update(real, {

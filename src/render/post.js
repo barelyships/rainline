@@ -151,7 +151,7 @@ void main() {
   if (uFx.y > 0.001) uv += vec2(sin(uv.y * 22.0 + uTime * 2.6), cos(uv.x * 17.0 + uTime * 2.1)) * 0.006 * uFx.y;
   // The shutter stays open while the head turns: every point is drawn along the way it came, found by asking where it was on the last frame.
   // Speed adds a pull towards the middle. The hands move with the camera and stay sharp.
-  vec3 col; vec2 way = c * uFx.x * smoothstep(0.03, 0.35, r2) * 0.075, asp = vec2(uTexel.y / uTexel.x, 1.0); float z = textureLod(tDepth, vUv, 0.0).r;
+  vec3 col; vec2 way = c * uFx.x * smoothstep(0.03, 0.35, r2) * 0.04, asp = vec2(uTexel.y / uTexel.x, 1.0); float z = textureLod(tDepth, vUv, 0.0).r;
   if (uCine.x > 0.0) { vec4 q = uReproj * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); vec2 v = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uCine.x; way += v * min(1.0, 0.05 / max(length(v * asp), 1e-5)); }
   float crisp = 1.0;
   if (z >= ${HANDS} && length(way / uTexel) > 0.9) {

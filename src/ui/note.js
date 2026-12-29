@@ -11,7 +11,7 @@ export class NoteCard {
   }
 
   show({ id, text = NOTES[id], found, total }) {
-    const numbered = found > 0; // her letter is not one of the notes
+    const numbered = found > 0;
     fill(this.el, h('p', null, text), numbered && h('small', null, `Note ${found} of ${total}`));
     this.left = 2.6 + text.length * 0.06;
   }

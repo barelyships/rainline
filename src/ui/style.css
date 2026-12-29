@@ -158,7 +158,7 @@ input[type=range]:focus::-moz-range-thumb { background: var(--accent); transform
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem 2rem; flex-wrap: wrap; }
 .photo .menu .item { font-size: 1.25rem; }
 .told { font-size: 0.95rem; opacity: 0.62; min-height: 1.4em; }
-.hidden .tide, .hidden .stick, .hidden .screen { visibility: hidden; }
+.hidden .tide, .hidden .stick, .hidden .photo { visibility: hidden; }
 
 /* ---- ending ---- */
 

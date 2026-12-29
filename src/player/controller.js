@@ -1667,7 +1667,11 @@ export class Player {
         ix = dist > 0.05 ? ex / dist : dx,
         iz = dist > 0.05 ? ez / dist : dz; // straight overhead: go by the wish
       if (up < lowest || up > highest || (l.id >= 0 && y <= l.y)) continue;
-      if (up > MOVE.lowHeight && world.raycast(pos.x, pos.y + MOVE.lowHeight, pos.z, 0, 1, 0, up - MOVE.lowHeight, 0, this._hit)) continue; // a ceiling is in the way up
+      if (
+        up > MOVE.lowHeight &&
+        world.raycast(pos.x - ix * 0.15, pos.y + MOVE.lowHeight, pos.z - iz * 0.15, 0, 1, 0, up - MOVE.lowHeight, 0, this._hit)
+      )
+        continue; // a ceiling is in the way up
       if (this._walled(c.px[i] + ix * 0.1, y, c.pz[i] + iz * 0.1)) continue;
       if (!this._fits(c.px[i] - ix * before, y + 0.04, c.pz[i] - iz * before, MOVE.lowHeight)) continue;
       if (!this._fits(c.px[i] + ix * 0.42, y + 0.04, c.pz[i] + iz * 0.42, MOVE.lowHeight)) continue;
@@ -1705,7 +1709,8 @@ export class Player {
     const id = hit.id,
       y = world.topNear(id, pos.x, pos.z);
     if (y - pos.y > MOVE.ledgeMax || world.flags[id] & F.NOGRAB || !world.hasWalkableTop(id)) return false;
-    if (!world.raycast(pos.x + nx * out, y - 0.04, pos.z + nz * out, -nx, 0, -nz, out, 0, hit) || hit.id !== id) return false;
+    if (!world.raycast(pos.x + nx * out, y - 0.04, pos.z + nz * out, -nx, 0, -nz, out, 0, hit)) return false;
+    if (Math.abs(world.topNear(hit.id, hit.x, hit.z) - y) > 0.1) return false; // some lids consist of several slabs
     if (
       !this._fits(hit.x + nx * before, pos.y, hit.z + nz * before, MOVE.height) ||
       !this._fits(hit.x + nx * before, y + 0.04, hit.z + nz * before, MOVE.lowHeight)
@@ -2685,18 +2690,20 @@ export class Player {
         if (x * x + z * z < u.r * u.r && pos.y > u.p[1] - 0.6 && pos.y < u.p[1] + u.h) inside = i;
       }
     }
-    if (inside === s.draft) return;
+    const fresh = inside !== s.draft;
+    if (inside >= 0 && (this.grounded || (fresh && this.state === 'climb'))) {
+      // it takes along everybody who stands in it, also those who were in it before they stood: they pulled themselves up onto the fan
+      this._letGo();
+      this._enter('air');
+      vel.y = Math.max(vel.y, 2);
+    }
+    if (!fresh) return;
     if (inside < 0) {
       s.float = MOVE.floatTime;
       this._emit('updraft', { on: false, v: vel.y });
     } else {
       this._recharge();
       s.fresh = 1;
-      if (this.grounded || this.state === 'climb') {
-        this._letGo();
-        this._enter('air');
-        vel.y = Math.max(vel.y, 2);
-      }
       this._emit('updraft', { on: true, v: drafts[inside].v });
     }
     s.draft = inside;

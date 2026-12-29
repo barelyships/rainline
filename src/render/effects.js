@@ -33,6 +33,8 @@ float pixel(float d) { return d * 2.0 / (projectionMatrix[1][1] * uRes.y); }
 /** How much of the light leaving p gets through haze and rain. */
 float clearTo(vec3 p) { vec3 v = p - uCam; float d = length(v); return exp(-fogDepth(uCam, v / d, d)); }
 /** Light in the middle of a wisp of mist. */
+/** Light in steam: it is thick and bounces about inside, but next to a lamp it must not look like fire. */
+vec3 soften(vec3 c) { return c / (1.0 + 2.2 * max(c.r, max(c.g, c.b))); }
 vec3 mistLight(vec3 p) { vec4 b = bakedLight(p); return ambient(vec3(0.0, 1.0, 0.0)) * mix(0.35, 1.0, b.a) + b.rgb + lampsAir(p, power(p)) * 0.7 + waveLight(p) * 0.6 + uSunCol * 0.4; }
 /** Light a drop of water sends to the eye. It is a small lens: it shows what is behind it, and blazes in front of a lamp. */
 vec3 dropLight(vec3 p, vec3 vd) {
@@ -1173,14 +1175,14 @@ void main() {
     float T = 1.1 + how.x / 1.4, f = fract(uNow / T + (float(id % ${PUFFS}) + aR.x * 0.7) / ${PUFFS}.0), a = aR.y * 6.28 + (aR.z - 0.5) * f * 2.5, r = at.w * (0.9 + 4.2 * pow(f, 0.75)) * (0.75 + 0.5 * aR.w); mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
     p = at.xyz + vec3(0.0, how.x * (1.0 - pow(1.0 - f, 1.7)), 0.0) + wind * T * f * f * 0.42 + vec3(sin(f * 6.0 + aR.y * 40.0), 0.0, cos(f * 5.0 + aR.w * 40.0)) * at.w * f * 0.9;
     vec2 q = m * position.xy; vec3 toC = uCam - p; float d = length(toC);
-    vC = vec4(mistLight(p) * 2.3, how.y * how.z * smoothstep(0.0, 0.08, f) * pow(1.0 - f, 1.5) * 0.55 * smoothstep(0.4, 2.2, d)); // light bounces about inside it, so it is brighter than a wall
+    vC = vec4(soften(mistLight(p) * 2.3), how.y * how.z * smoothstep(0.0, 0.08, f) * pow(1.0 - f, 1.5) * 0.55 * smoothstep(0.4, 2.2, d)); // light bounces about inside it, so it is brighter than a wall
     vK = vec4(0.0, aR.w, f, r); vL = transpose(m) * vec2(dot(to, right), dot(to, over));
     gl_Position = project(p + (right * q.x + over * q.y) * r); vC *= vec4(vec3(clearTo(p)), clearTo(p));
   } else {
     bool wisp = aR.w > 0.82; float v = how.y * (wisp ? 0.45 : 0.6 + 0.45 * aR.z), T = how.x / v, f = fract(uNow / T + aR.x), a = aR.y * 6.28 + f * how.x * 0.20 * (0.5 + aR.z), R = at.w * sqrt(fract(aR.w * 57.3)) * (0.85 + 0.25 * f), s = sin(a), c = cos(a);
     p = at.xyz + vec3(c * R, f * how.x, s * R); vec3 dir = normalize(vec3(-s * R * 0.2, 1.0, c * R * 0.2)), toC = uCam - p; float d = length(toC), px = pixel(d), ends = smoothstep(0.0, wisp ? 0.28 : 0.06, f) * smoothstep(1.0, 0.70, f) * how.z;
     float thin = wisp ? 0.40 + 0.45 * aR.z : 0.0013 + 0.0018 * aR.z, wide = max(thin, px * 0.6), lng = wisp ? 1.3 + 1.2 * aR.y : v * 0.018;
-    vC = wisp ? vec4(mistLight(p) * 2.6 + 0.02, 0.17 * ends * smoothstep(0.6, 3.0, d)) : vec4(dropLight(p, -toC / d) * 2.4 + vec3(0.10, 0.12, 0.14), 0.95 * ends * min(1.0, thin * 3.0 / wide) * smoothstep(0.25, 1.0, d)); vK = vec4(wisp ? 2.0 : 1.0, aR.x, f, lng); vL = vec2(0.0);
+    vC = wisp ? vec4(soften(mistLight(p) * 2.6) + 0.02, 0.17 * ends * smoothstep(0.6, 3.0, d)) : vec4(dropLight(p, -toC / d) * 2.4 + vec3(0.10, 0.12, 0.14), 0.95 * ends * min(1.0, thin * 3.0 / wide) * smoothstep(0.25, 1.0, d)); vK = vec4(wisp ? 2.0 : 1.0, aR.x, f, lng); vL = vec2(0.0);
     vC *= vec4(vec3(1.0), clearTo(p)); gl_Position = project(p + dir * position.y * lng + normalize(cross(dir, toC)) * position.x * wide);
   }
 }`,

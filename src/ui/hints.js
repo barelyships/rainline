@@ -34,7 +34,7 @@ export class HintCoach {
         });
     bus.on('jump', (e) => {
       this.c.jumps++;
-      if (e.kind === 'hop' && ++this.c.hops >= 3) this.learn('hop');
+      if (e.kind === 'hop' && e.speed > 13) this.learn('hop'); // faster than legs alone: they know the trick
     });
     bus.on('land', (e) => {
       if (e.hard) this.c.hardLandings++;
@@ -52,7 +52,6 @@ export class HintCoach {
       ran: 0,
       sprinted: 0,
       jumps: 0,
-      hops: 0,
       glass: false,
       reach: 0,
       hardLandings: 0,

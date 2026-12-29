@@ -85,7 +85,7 @@ test('nobody is pulled up through a floor: not in the unfinished towers, not und
 test('the red ladders in the unfinished towers lead from the lowest floor to the top', () => {
   for (const [x, z, y, top] of [
     [-192, 85, 63.25, 78],
-    [-247, 90.4, 58.95, 70],
+    [-247, 90.4, 55.25, 70],
   ]) {
     const p = new Player(world, kit, new Bus());
     p.teleport(x, y, z - 0.6, Math.PI);
@@ -103,4 +103,44 @@ test('a gap that is a little too low for a lying body is no trap', () => {
   p.yaw = 0;
   for (let i = 0; i < 240; i++) p.step(DT, { ...KEYS, mz: -1 });
   assert.ok(Math.hypot(p.pos.x - 145, p.pos.z + 142.2) > 2, 'crawled out');
+});
+
+test('on the shoulder of the Spire the swift leads round the tower, not through it', () => {
+  const { net } = new Guide(kit, world, null),
+    steps = net.roofAt(0, 91, 24);
+  for (const [x, z] of [
+    [24, 0],
+    [-24, 0],
+    [0, -24],
+  ]) {
+    const from = net.roofAt(x, 91, z);
+    assert.ok(from != null && from !== steps, `a roof of its own at ${x} ${z}`);
+    assert.ok(net.route(from, steps)?.length > 0, `a way from ${x} ${z}`);
+  }
+});
+
+test('every fan lifts whoever gets onto it, also those who come in low and pull themselves up over its rim', () => {
+  let pulled = 0;
+  for (const u of kit.updrafts)
+    for (let k = 0; k < 8; k++)
+      for (const above of [0.4, 0.9, 1.4]) {
+        const p = new Player(world, kit, new Bus()),
+          a = (k * Math.PI) / 4,
+          [dx, dz] = [Math.cos(a), Math.sin(a)];
+        p.gate = () => true;
+        p.teleport(u.p[0] + dx * (u.r + 1.5), u.p[1] + above, u.p[2] + dz * (u.r + 1.5), Math.atan2(dx, dz));
+        Object.assign(p.vel, { x: -9 * dx, y: -6, z: -9 * dz });
+        let high = 0,
+          mantled = false;
+        for (let i = 0; i < 3 / DT; i++) {
+          p.step(DT, { ...KEYS, mz: i < 40 ? 1 : 0 });
+          mantled ||= p.state === 'mantle' && Math.hypot(p.pos.x - u.p[0], p.pos.z - u.p[2]) < u.r;
+          if (i < 60 && Math.hypot(p.pos.x - u.p[0], p.pos.z - u.p[2]) > u.r + 2) break; // flew past
+          high = Math.max(high, p.pos.y - u.p[1]);
+        }
+        if (!mantled || Math.hypot(p.pos.x - u.p[0], p.pos.z - u.p[2]) > u.r) continue;
+        pulled++;
+        assert.ok(high > 6, `stayed down on the fan at ${u.p.map(Math.round)} coming from side ${k}, ${above} m above it`);
+      }
+  assert.ok(pulled > 5, `${pulled} times pulled up`);
 });

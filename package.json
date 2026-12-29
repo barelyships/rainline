@@ -18,7 +18,7 @@
     "towers": "node tools/climb-towers.mjs",
     "surf": "node tools/surf.mjs",
     "keys": "node tools/keys.mjs",
-    "trailer": "node tools/film.mjs docs/trailer/trailer.json --out docs/trailer/take"
+    "trailer": "node tools/film.mjs docs/trailer/one-take.json --out docs/trailer/take"
   },
   "dependencies": {
     "three": "0.187.0"

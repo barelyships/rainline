@@ -6,6 +6,7 @@
 //   node tools/film.mjs film.json --out DIR --sound      only the sound and the final cut
 //   node tools/film.mjs film.json --out DIR --peek 4     four small pictures of every shot, to judge the storyboard before spending hours on it
 //   --shots 01,05                                         only these, without the cut: several of these can run side by side
+//   --part 2/4 or --frames 300-600                        only this piece of every shot. Pieces can be rendered side by side; the next call without them joins what is there
 //
 // film.json: { fps, size: "1280x720", quality, shots: [...], end: { seconds } }     every shot has a name and seconds, and one of
 //   { view | pos + look, drift: [right, up, forward] metres, fov }                    a slow camera move from a named view
@@ -14,11 +15,13 @@
 //   { surf: name, at: 0..1, speed, swing, beat }                                       down a surf run, starting some way along it
 //   { hold: [x, y, z, yaw], keys, pitch, turn, glance: [from, seconds, angle, pitch] } somebody who holds the same keys the whole time: climbing, hopping, running up a cable;
 //                                                                                    glance = looks aside on the way without changing direction
+//   { take: { from, legs } }                                                          one long run without a cut, with a calm head: see take.mjs
 // plus optionally trim: seconds left out at the beginning in the final cut,
+// ending: { view, at, glide } (at that second the picture leaves the body and glides to a named view),
 // title: { from, line, below } (the logo rises at that second and stands in the water at that height of the picture, 0..1, with a line of text below),
 // crown (seconds until a skyscraper's crown is switched on, by name: crownOf), weather, night 0..1, lit (number of burning lanterns), time (traffic clock), ignite (seconds until a lantern is lit).
 import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
 import { args, at, browser, bundleHTML, esbuildOptions, serve } from './lib.mjs';
@@ -340,7 +343,7 @@ for (const s of film.shots)
       String(a.shots)
         .split(',')
         .some((k) => s.name.startsWith(k))) &&
-    (a.only || a.part || !(await exists(file(s, 'json'))))
+    (a.only || a.part || a.frames || !(await exists(file(s, 'json'))))
   )
     todo.push(s);
 if (todo.length) {
@@ -359,9 +362,10 @@ if (todo.length) {
       [part, parts] = String(a.part ?? '1/1')
         .split('/')
         .map(Number),
-      first = Math.round((total * (part - 1)) / parts),
-      last = Math.round((total * part) / parts),
-      name = parts > 1 ? { name: `${o.name}.${part}` } : o,
+      range = a.frames && String(a.frames).split('-').map(Number), // --frames 560-660: exactly these
+      first = range ? range[0] : Math.round((total * (part - 1)) / parts),
+      last = range ? Math.min(total, range[1]) : Math.round((total * part) / parts),
+      name = range ? { name: `${o.name}.${String(first).padStart(5, '0')}` } : parts > 1 ? { name: `${o.name}.${part}` } : o,
       t0 = Date.now();
     await page.evaluate(prepare, o);
     for (let i = 0; i < first;) {
@@ -414,17 +418,40 @@ if (todo.length) {
     await writeFile(
       file(name, 'json'),
       JSON.stringify(
-        await page.evaluate(() => {
-          window.__film.off();
-          return { log: window.__film.log, events: window.__film.events, off: window.__take?.off() ?? 0, marks: window.__take?.marks };
-        }),
+        await page.evaluate(
+          (range) => {
+            window.__film.off();
+            return { range, log: window.__film.log, events: window.__film.events, off: window.__take?.off() ?? 0, marks: window.__take?.marks };
+          },
+          [first, last],
+        ),
       ),
     );
   }
   await b.close();
   s.close();
 }
-if (a.only || a.shots || a.part) process.exit(0);
+if (a.only || a.shots || a.part || a.frames) process.exit(0);
+
+// ---- long shots that were filmed in pieces are put together again --------------------------------------------------------------------------------
+for (const s of film.shots) {
+  const names = (await readdir(dir)).filter((f) => f.startsWith(s.name + '.') && /\.\d+\.json$/.test(f));
+  if (!names.length) continue;
+  const pieces = (await Promise.all(names.map(async (f) => ({ f: f.slice(0, -5), ...JSON.parse(await readFile(path.join(dir, f), 'utf8')) })))).sort(
+      (p, q) => p.range[0] - q.range[0],
+    ),
+    log = [],
+    events = [];
+  for (const { f, range, log: l, events: e } of pieces) {
+    if (range[0] !== log.length || l.length !== range[1] - range[0]) throw new Error(`${f} covers ${range}, but the take goes on at ${log.length}`);
+    log.push(...l);
+    events.push(...e.filter(([n]) => n >= range[0] && n < range[1]));
+  }
+  await writeFile(file(s, 'json'), JSON.stringify({ log, events }));
+  await writeFile(path.join(dir, 'pieces.txt'), pieces.map(({ f }) => `file '${f}.mp4'`).join('\n'));
+  await run('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'pieces.txt'), '-c', 'copy', file(s, 'mp4')]);
+  console.log(`${s.name}: ${pieces.length} pieces, ${log.length} pictures`);
+}
 
 // ---- sound: the recorded state of every frame, played back through the real engine -----------------------------------------------------------
 const skipped = (s) => Math.round((s.trim ?? 0) * fps); // frames left out at the beginning, while the eye still gets used to the light

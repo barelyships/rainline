@@ -135,7 +135,7 @@ export function runs(k, has = () => true) {
         ],
         4,
       ),
-      { from: [97.5, 68.75, -88], legs: 26, rims: 0xff9ad0 },
+      { from: [97.5, 68.75, -85], legs: 26, rims: 0xff9ad0 },
     );
   // From Halyard House to midtown, for everybody who is late
   if (has('saltmarket') && has('midtown'))

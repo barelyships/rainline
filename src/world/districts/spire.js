@@ -53,7 +53,14 @@ const faces = (k, r, fn, which = [0, 1, 2, 3]) => {
 
 function body(k) {
   k.roofs.push({ x: 0, z: 0, w: BASE[0] * 2, d: BASE[0] * 2, yaw: 0, top: BASE[2], name: 'spire-terrace', district: k.district });
-  k.roofs.push({ x: 0, z: 0, w: ATTIC[0] * 2, d: ATTIC[0] * 2, yaw: 0, top: ATTIC[2], name: 'spire-shoulder', district: k.district }); // where the wind begins; the swift needs to know it
+  // where the wind begins. One roof for each side, so that the swift leads round the tower and not through it
+  for (const [x, z, w, d] of [
+    [0, 24, 54, 6],
+    [24, 0, 6, 42],
+    [0, -24, 54, 6],
+    [-24, 0, 6, 42],
+  ])
+    k.roofs.push({ x, z, w, d, yaw: 0, top: ATTIC[2], name: `spire-shoulder ${x} ${z}`, district: k.district });
   tier(k, BASE, { style: 'sash', lit: 0.13, piers: 9, deep: 0.5, flags: 0 });
   tier(k, GARDEN, { style: 'slot', lit: 0.16, piers: 7, deep: 0.16, flags: 0 });
   tier(k, ATTIC, { style: 'slot', lit: 0.16, piers: 6, deep: 0.16, flags: 0 });

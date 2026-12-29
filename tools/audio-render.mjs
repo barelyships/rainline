@@ -84,7 +84,7 @@ async function renderInPage({ name, seconds, rate, volumes, parts, solo }) {
       }),
     },
     above: { about: 'climbing out of the rain', seconds: 70, state: (t) => ({ above: ramp(t, 8, 50), height: 200 + 90 * ramp(t, 0, 50) }) },
-    pause: { about: 'the pause menu and back', seconds: 20, state: (t) => ({ paused: t > 7 && t < 13 }) },
+    pause: { about: 'the pause menu and back', seconds: 20, state: (t) => ({ paused: t > 7 && t < 13, frozen: t > 7 && t < 13 }) },
     shower: { about: 'every intensity from nothing to storm and back', seconds: 60, sweep: (t) => 1.25 * Math.sin((Math.PI * t) / 60) },
     tour: {
       about: 'a minute of play: run, cover, downpour, thunder, a fall, hail, and up above the clouds',

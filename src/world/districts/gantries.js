@@ -79,10 +79,7 @@ const ROUTES = {
     [-234, 132],
     [-250, 122],
     [-250, 106],
-    [-250, 59, 97],
-    [-247.2, 59, 89], // up the ladder in the opening
-    [-247, 94],
-    [-250, 92],
+    [-250, 55.3, 92], // from here the ladder in the opening leads to the top
   ],
   'gantries-signal': [
     [-138, 64],
@@ -128,7 +125,7 @@ export function build(k) {
   openFloor(k);
   twinFrame(k);
   shaftway(k, [-192, 85], 63.2, DECK);
-  shaftway(k, [-247, 90.4], 58.9, 70);
+  shaftway(k, [-247, 90.4], 55.2, 70);
   h.weighhouse.roof(() => p.poleLamp(k, -140.6, 74, { h: 3.4, c: PAL.sodium, i: 2, r: 13, yaw: HALF }));
   h.foundry.roof(() => sheets(k));
   for (const name of [
@@ -299,7 +296,7 @@ function shaftway(k, [x, z], from, to) {
     (i) => i.s === 'box' && i.k.map((v) => v / 2),
     (i, p, h) => ({ ...i, p, k: h.map((v) => v * 2) }),
   );
-  ladder(k, [x, from, z + D - 0.05], [x, to, z + D - 0.05], [1, 0, 0]);
+  ladder(k, [x, from, z + D - 0.05], [x, to, z + D - 0.05], [-1, 0, 0]);
   for (let y = from + 3.7; y < to + 0.1; y += 3.7)
     for (const [dx, dz, w, d] of [
       [0, -D - 0.06, 2 * W + 0.24, 0.12],
