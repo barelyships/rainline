@@ -13,16 +13,17 @@ Or just stand on a roof for a while and listen.
 
 | | |
 |---|---|
-| ![The first roof: somebody in a yellow raincoat runs towards the Spire](docs/images/roofs.jpg) | ![Surfing down a glass gutter between the neon signs of Lanternway](docs/images/neon.jpg) |
+| ![The first roof in the rain, with the Spire behind it and a billboard mirrored in the wet tar](docs/images/roofs.jpg) | ![Over the roofs of Lanternway, past a weather forecast that only knows rain](docs/images/neon.jpg) |
 | ![The Old Bridge in the rain](docs/images/bridge.jpg) | ![The High Meadow: round islands of grass, and an oak full of lights](docs/images/meadow.jpg) |
-| ![Climbing a red ladder high above the city, with a look across to the Spire](docs/images/climb.jpg) | ![The Honeycomb with its crown lit and the spiral of glass around it](docs/images/crown.jpg) |
+| ![Carried up a skyscraper by rising steam, past the balconies](docs/images/climb.jpg) | ![The Honeycomb with its crown lit and the spiral of glass around it](docs/images/crown.jpg) |
 
 **Things to do that nobody asks you to do**
 
 * **Climb the skyscrapers.** All twelve, by ladder, by hand or on the warm air that rises beside them, past the balconies of the people who live there. On every roof is a
   switch: throw it, and the top of the tower turns gold for the whole city to see.
 * **Surf back down.** Six long gutters of steep glass carry the rain from the towers to the cisterns: once round the Honeycomb five times, once through the neon of
-  Broadwater, once straight into the largest mirror in town. Lean into the glass and go where you look.
+  Broadwater, once straight into the largest mirror in town. Lean into the glass and go where you look. Hold the slide key when you shoot out over the water, and you
+  skim across it, once round the lantern if you like.
 * **Hop.** Hold the jump key, strafe, and turn into it. If your hands remember Counter-Strike, they are right.
 * **Find Wren's notes**, the market that cannot be seen from above, and the end of the bridge.
 
