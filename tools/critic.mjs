@@ -14,10 +14,21 @@ export class Scenery {
     this.cell = cell;
     this.map = new Map();
     kit.inst.forEach((i) => {
-      const r = Math.hypot(...i.k) / 2;
-      if (r > 14) return; // walls and floors are in the collision world anyway
+      const r = Math.hypot(...i.k) / 2,
+        thin = [...i.k].sort((a, b) => a - b)[1];
+      if (r > 14 && thin > 3) return; // walls and floors are in the collision world anyway, but pilasters and masts are long and thin and only drawn
+      const axes = [0, 1, 2].map((a) =>
+          qRot(
+            i.q ?? [0, 0, 0, 1],
+            [0, 1, 2].map((b) => (a === b ? i.k[a] / 2 : 0)),
+          ),
+        ),
+        flat = Math.hypot(
+          axes.reduce((s, v) => s + Math.abs(v[0]), 0),
+          axes.reduce((s, v) => s + Math.abs(v[2]), 0),
+        );
       const [x, , z] = i.p,
-        n = Math.ceil(r / cell);
+        n = Math.ceil(flat / cell);
       for (let a = -n; a <= n; a++)
         for (let b = -n; b <= n; b++) {
           const key = `${Math.floor(x / cell) + a},${Math.floor(z / cell) + b}`;

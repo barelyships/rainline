@@ -166,6 +166,7 @@ export function begin(p, from, traffic) {
   }
   p.teleport(...at, yaw);
   [p.vel.x, p.vel.y, p.vel.z] = vel;
+  p.flow = from.flow ?? 0; // 1 = has been moving well for six seconds: runs 1.7 m/s faster than after a standing start
 }
 
 /** Plays the take once with a player of its own and writes down where the body was at every step. */
@@ -186,6 +187,7 @@ export function rehearse(make, steps) {
       speed: p.speed,
       vy: p.vel.y,
       leg: stunt.i,
+      soft: stunt.leg?.play ? stunt.actor.now?.soft : undefined,
     });
   }
   // whoever is suddenly somewhere else has fallen into the water and woken up on a roof
@@ -234,7 +236,7 @@ export function operate({ log, marks }, legs, { ahead = 0.8, soft = 0.34, limit 
   const width = bell(
     Float64Array.from(log, (q) => {
       const leg = legs[q.leg] ?? legs.at(-1);
-      return leg.soft ?? (leg.play ? 0.08 : soft);
+      return q.soft ?? leg.soft ?? (leg.play ? 0.08 : soft);
     }),
     new Float64Array(n).fill(0.25),
   );

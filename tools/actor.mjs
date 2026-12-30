@@ -10,8 +10,13 @@
 //     { to, climb: y }                       up a wall in leaps until the feet are higher than y
 //     { keys: { mz: 1 }, for: 0.5 }          these keys and nothing else
 //
-// A step ends when `to` is passed, after `for` seconds, or by until: 'land' | 'air' | 'wall' | 'climb' | 'free' | { above: y } | { below: y } | { x: [lo, hi], z: [lo, hi] }.
+//     { to, lean: 0 }                        on the glass of a surf run: lean into whichever pane is there, and in the channel towards the side where it goes on (1 = always right, -1 = left)
+//
+// A step ends when `to` is passed, after `for` seconds, or by until: 'land' | 'air' | 'wall' | 'climb' | 'free' | 'surf' | { above: y } | { below: y } | { x: [lo, hi], z: [lo, hi] }.
 // look: [x, y, z] or [yaw, pitch] in degrees puts the eyes somewhere else. pace: 0..1. wrist: how fast the eyes follow, 1/s (7). timeout: seconds before it counts as failed (5).
+// far: how many metres ahead the eyes look along the way (0.6 s, at least 6 m); on the glass that is also the line one takes. down: how far down they may look, in degrees (26).
+// aim: how exactly the glove has to point before it throws, in radians (0.07; 0.01 for a thin beam). pull: seconds on the rope at most. rise: let go as soon as the way goes up this steeply, in degrees.
+// roll: true taps the slide key just before the feet touch down, so that a hard landing becomes a roll. soft: how slowly the head turns in the film, in seconds (see take.mjs).
 import { clamp, wrapPi } from '../src/core/m.js';
 
 const DEG = Math.PI / 180;
@@ -21,6 +26,7 @@ const UNTIL = {
   wall: (p) => p.state === 'wallrun',
   climb: (p) => p.state === 'climb',
   free: (p) => !p.tether.on,
+  surf: (p) => p.surfing !== 0,
 };
 const true_ = (u, p) =>
   typeof u === 'string'
@@ -42,6 +48,7 @@ export class Actor {
     this.t = 0;
     this.now = this.steps[this.i];
     this.from = [this.p.pos.x, this.p.pos.z];
+    this.went = [this.p.vel.x, this.p.vel.z];
     this.jumped = this.thrown = this.flown = this.pressed = false;
     this.since = 0; // since the throw, or the last leap up a wall
     this.done = !this.now;
@@ -81,6 +88,7 @@ export class Actor {
     const dx = s.to[0] - this.from[0],
       dz = s.to[2] - this.from[1],
       l = Math.hypot(dx, dz) || 1;
+    if (l < 4 && this.went[0] * dx + this.went[1] * dz < -2 * l) return true; // it already lay behind when its turn came: nobody turns round for that
     return ((p.pos.x - s.to[0]) * dx + (p.pos.z - s.to[2]) * dz) / l > -0.2 || Math.hypot(p.pos.x - s.to[0], p.pos.z - s.to[2]) < 0.7;
   }
   step(dt) {
@@ -112,10 +120,10 @@ export class Actor {
       yaw = Math.atan2(-x, -z);
       pitch = Math.atan2(at[1] - eye[1], Math.max(1, Math.hypot(x, z)));
     };
-    const way = this._ahead(Math.max(6, p.speed * 0.6));
+    const way = this._ahead(s.far ?? Math.max(6, p.speed * 0.6));
     way[1] += 1.15;
     face(way);
-    pitch = clamp(pitch, -26 * DEG, 32 * DEG);
+    pitch = clamp(pitch, -(s.down ?? 26) * DEG, 32 * DEG);
     if (p.state === 'wallrun' && p.wall) {
       // along the wall, a little away from it
       face([way[0] + p.wall.nx * 1.8, way[1], way[2] + p.wall.nz * 1.8]);
@@ -139,6 +147,14 @@ export class Actor {
       pitch += (p0 - pitch) * k * k * (3 - 2 * k);
       if (!this.thrown) wrist *= 1.8;
       this.off = Math.hypot(wrapPi(yaw - p.yaw) * Math.cos(pitch), pitch - p.pitch);
+      if (s.aim && !this.thrown) {
+        // eyes that follow something are always a little late. Whoever aims exactly looks from where the head will be by then
+        const late = 2 / wrist;
+        eye[0] += p.vel.x * late;
+        eye[1] += p.vel.y * late;
+        eye[2] += p.vel.z * late;
+        face(s.throw);
+      }
     }
     if (s.sway && s.hop) yaw += (this.side ?? 1) * s.sway * DEG;
     const max = this.limit * (s.throw && !this.thrown ? 1.7 : 1);
@@ -166,6 +182,7 @@ export class Actor {
       pace = s.pace ?? 1;
     q.mz = Math.cos(a) * pace;
     q.mx = -Math.sin(a) * pace;
+    if (s.lean != null) [q.mz, q.mx] = [1, s.lean || p.surfing || Math.sign(p.vel.x * dz - p.vel.z * dx)]; // into the glass, or across the channel to where the way goes on
     q.slide = !!s.slide;
     q.tether = false;
     q.jump = false;
@@ -194,13 +211,22 @@ export class Actor {
       }
     }
     if (s.throw) {
-      if (!this.thrown && this.off < 0.07 && this.t > (s.wait ?? 0)) {
+      if (!this.thrown && this.off < (s.aim ?? 0.07) && this.t > (s.wait ?? 0)) {
         q.tetherHit = this.thrown = true;
         this.since = 0;
         this.t = 0;
       }
       const d = Math.hypot(p.pos.x - s.throw[0], p.pos.y + 1 - s.throw[1], p.pos.z - s.throw[2]);
-      q.tether = this.thrown && d > (s.let ?? 6);
+      const up = Math.atan2(p.vel.y, Math.hypot(p.vel.x, p.vel.z)) / DEG;
+      q.tether = this.thrown && d > (s.let ?? 6) && !(this.since > s.pull) && !(this.since > 0.15 && up > s.rise);
+    }
+    if (s.roll && !p.grounded && p.vel.y < -4) {
+      // a tap on the slide key just before the feet touch down turns a hard landing into a roll
+      const g = this.world.ground(p.pos.x + p.vel.x * 0.15, p.pos.z + p.vel.z * 0.15, p.pos.y + 0.3, 8),
+        t = g ? (p.pos.y - g.y) / -p.vel.y : 9;
+      q.slide = t < 0.2 && t > 0.05;
+      q.slideHit = q.slide && !this.tapped;
+      this.tapped = q.slide;
     }
     if (s.climb != null && p.state === 'climb' && this.since > (s.beat ?? 0.42)) {
       q.jump = q.jumpHit = true;
