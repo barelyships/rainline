@@ -232,7 +232,11 @@ function prepare(o) {
   const film = (window.__film = { o, bot, n: 0, log: [], events: [] });
   film.off = g.bus.on('*', (name, e) => film.events.push([film.n, name, JSON.parse(JSON.stringify(e ?? {}))]));
 }
-/** In the page: one frame. Returns it as a JPEG and remembers what the audio engine was told. */
+/**
+ * In the page: one frame. Returns it as a JPEG and remembers what the audio engine was told. draw: true, or
+ * false: the game is played, nothing else; 'dry': everything that moves by itself (steam, beams, spray, hands, the air of a district) moves on as well, only the picture is left out;
+ * a number: a picture nobody keeps, so that the eyes get used to the light, so many seconds after the one before.
+ */
 function shoot(dt, total, draw = true) {
   const { game: g } = window.__rl,
     f = window.__film,
@@ -286,7 +290,25 @@ function shoot(dt, total, draw = true) {
       sp = Math.sin(pitch / 2);
     c.quat = [cy * sp, sy * cp, -sy * sp, cy * cp];
   }
-  g.draw(dt * pace, dt);
+  const r = g.renderer;
+  if (draw === 'dry')
+    r.render = (v, w, o) => {
+      r.cam.position.set(...v.pos);
+      r.cam.quaternion.set(...v.quat);
+      r.cam.updateMatrixWorld(true);
+      r.city.mat.uniforms.uCam.value.copy(r.cam.position);
+      r.reflY = o.reflY ?? r.reflY;
+    };
+  else if (draw !== true) r.render = (v, w, o) => Object.getPrototypeOf(r).render.call(r, v, w, { ...o, cine: { ...o.cine, dt: draw } });
+  try {
+    g.draw(dt * pace, dt);
+  } finally {
+    delete r.render;
+  }
+  if (draw === 'dry') {
+    f.n++;
+    return '';
+  }
   const s = g.heard,
     p = s.player,
     w = s.weather,
@@ -371,8 +393,10 @@ if (todo.length) {
   await page.evaluate(`window.__shoot = ${shoot}`);
   console.log('the city stands');
   for (const o of todo) {
-    // --part 2/4: only the second quarter of a long shot, so that four machines (or processes) can share it. Everything before it is played but not drawn,
-    // and one more second is drawn but thrown away, until eyes, hands and drops on the lens are what they would be without the cut
+    // --part 2/4: only the second quarter of a long shot, so that four machines (or processes) can share it. Everything before it is played along without being
+    // drawn, down to the last cloud of steam, so that a piece begins exactly where its neighbour ends. Only the eyes need to see something to get used to the
+    // light: of the last two seconds every sixth picture is drawn and thrown away, then the last five. --since 300: only from there on does anything move by
+    // itself, which is how a piece is fitted to neighbours that began there
     const total = Math.round(o.seconds * fps),
       [part, parts] = String(a.part ?? '1/1')
         .split('/')
@@ -383,17 +407,17 @@ if (todo.length) {
       name = range ? { name: `${o.name}.${String(first).padStart(5, '0')}` } : parts > 1 ? { name: `${o.name}.${part}` } : o,
       t0 = Date.now();
     await page.evaluate(prepare, o);
-    for (let i = 0; i < first;) {
-      const until = Math.min(first, i + 120, i < first - fps ? first - fps : first),
-        draw = i >= first - fps;
+    for (let i = 0, n; i < first; i += n) {
+      n = Math.min(first - i, i < first - 2 * fps ? 120 : 6, i < first - 2 * fps ? first - 2 * fps - i : 6);
       await page.evaluate(
-        ([dt, n, count, seen]) => {
-          for (let k = 0; k < count; k++) window.__shoot(dt, n, seen);
-          if (seen) window.__film.log.length = 0;
+        ([dt, total, i, n, first, since]) => {
+          for (let k = i; k < i + n; k++) {
+            const left = first - k; // 1: the last one before the piece
+            window.__shoot(dt, total, k < since ? false : left < 6 ? dt : left <= 2 / dt && left % 6 === 0 ? 6 * dt : 'dry');
+          }
         },
-        [1 / fps, total, draw ? Math.min(6, until - i) : until - i, draw],
+        [1 / fps, total, i, n, first, Number(a.since ?? 0)],
       );
-      i = draw ? Math.min(until, i + 6) : until;
     }
     if (first) await page.evaluate(() => void (window.__film.log = []));
     await run(
