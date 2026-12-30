@@ -18,9 +18,8 @@ Or just stand on a roof for a while and listen.
 
 | | |
 |---|---|
-| ![The first roof in the rain, with the Spire behind it and a billboard mirrored in the wet tar](docs/images/roofs.jpg) | ![Over the roofs of Lanternway, past a weather forecast that only knows rain](docs/images/neon.jpg) |
-| ![The Old Bridge in the rain](docs/images/bridge.jpg) | ![The High Meadow: round islands of grass, and an oak full of lights](docs/images/meadow.jpg) |
-| ![Carried up a skyscraper by rising steam, past the balconies](docs/images/climb.jpg) | ![The Honeycomb with its crown lit and the spiral of glass around it](docs/images/crown.jpg) |
+| ![The first roof in the rain, with the Spire behind it and a billboard mirrored in the wet tar](docs/images/roofs.jpg) | ![The Old Bridge in the rain](docs/images/bridge.jpg) |
+| ![The High Meadow: round islands of grass, and an oak full of lights](docs/images/meadow.jpg) | ![The Honeycomb with its crown lit and the spiral of glass around it](docs/images/crown.jpg) |
 
 **Things to do that nobody asks you to do**
 
