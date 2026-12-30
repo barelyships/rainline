@@ -4,7 +4,7 @@
 
 ### [▶ Play it in your browser](https://barelyships.github.io/rainline/)
 
-Or download `rainline.html` from the [latest release](https://github.com/barelyships/browsergametest/releases/latest) and open it: it is the whole game, and it needs no internet.
+Or download `rainline.html` from the [latest release](https://github.com/barelyships/rainline/releases/latest) and open it: it is the whole game, and it needs no internet.
 A computer with a graphics card, a mouse and headphones are what it was made for.
 
 ![The Reservoir, with the lantern, the Ring Line and the Spire standing upside down in it](docs/images/reservoir.jpg)
