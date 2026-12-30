@@ -627,7 +627,8 @@ await run('ffmpeg', [
   ...['-v', 'error', '-y', ...shots.flatMap((s) => ['-i', file(s, s.title ? 'titled.mp4' : 'mp4')])],
   ...['-f', 's16le', '-ar', '48000', '-ac', '2', '-i', path.join(dir, 'sound.pcm')],
   '-filter_complex',
-  `${cut};${shots.map((_, i) => `[v${i}]`).join('')}concat=n=${shots.length}:v=1:a=0,fade=t=out:st=${seconds - 0.7}:d=0.7[v];` +
+  `${cut};${shots.map((_, i) => `[v${i}]`).join('')}concat=n=${shots.length}:v=1:a=0,fade=t=out:st=${seconds - 0.7}:d=0.7,` +
+    `scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv,format=yuv420p[v];` +
     `[${shots.length}:a]volume=${film.gain ?? 5}dB,alimiter=limit=0.87:attack=4:release=90:level=disabled,afade=t=out:st=${seconds - 1.6}:d=1.6[a]`,
   ...[
     '-map',
@@ -645,6 +646,7 @@ await run('ffmpeg', [
     '-preset',
     'medium',
   ],
+  ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'], // players take HD video for BT.709, ffmpeg makes BT.601 of pictures
   ...['-profile:v', 'high', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-t', String(seconds), '-movflags', '+faststart', out],
 ]);
 console.log(out);
