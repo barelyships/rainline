@@ -18,13 +18,14 @@
 //   { take: { from, legs } }                                                          one long run without a cut, with a calm head: see take.mjs
 // plus optionally trim: seconds left out at the beginning in the final cut,
 // ending: { view, at, glide } (at that second the picture leaves the body and glides to a named view),
-// title: { from, line, below } (the logo rises at that second and stands in the water at that height of the picture, 0..1, with a line of text below),
+// title: { from, line, below: [...] } (the logo rises at that second out of a line at that height of the picture, 0..1, with lines of text below; see title.mjs),
 // crown (seconds until a skyscraper's crown is switched on, by name: crownOf), weather, night 0..1, lit (number of burning lanterns), time (traffic clock), ignite (seconds until a lantern is lit).
 import { spawn } from 'node:child_process';
 import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
 import { args, at, browser, bundleHTML, esbuildOptions, serve } from './lib.mjs';
+import { setTitle } from './title.mjs';
 
 const a = args(),
   film = JSON.parse(await readFile(a._[0], 'utf8')),
@@ -553,35 +554,10 @@ await writeFile(path.join(dir, 'sound.pcm'), Buffer.from(wav, 'base64'));
 // ---- titles: the logo rises out of the water of a shot, drawn by the same code as on the title screen ------------------------------------------
 for (const s of film.shots) if (s.title && !(await exists(file(s, 'titled.mp4')))) await title(s);
 async function title(o) {
-  const { from, line, word = 0.54, below } = o.title,
-    lettering = (
-      await esbuild.build({
-        ...esbuildOptions(),
-        entryPoints: undefined,
-        stdin: { contents: "export { Wordmark } from './src/ui/wordmark.js';", resolveDir: at('.') },
-        format: 'iife',
-        globalName: 'logo',
-        outdir: undefined,
-        sourcemap: false,
-      })
-    ).outputFiles[0].text,
-    font = (await readFile(at('node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2'))).toString('base64');
-  const c = await browser(),
+  const { from, line, word = 0.54, below = [] } = o.title,
+    c = await browser(),
     card = await c.newPage({ viewport: { width: W, height: H } });
-  await card.setContent('<canvas id="card"></canvas>');
-  await card.addScriptTag({ content: lettering });
-  await card.evaluate(
-    async ([w, h, wide, src]) => {
-      document.fonts.add(await new FontFace('Archivo', `url(data:font/woff2;base64,${src})`, { weight: '100 900', stretch: '62% 125%' }).load());
-      const all = document.getElementById('card'),
-        mark = new window.logo.Wordmark();
-      Object.assign(all, { width: w, height: h });
-      mark.layout(w, (w * (1 - wide)) / 2, w * wide);
-      mark._drop.wait = 99;
-      window.card = { all, g: all.getContext('2d'), mark, t: 0 };
-    },
-    [W, H, word, font],
-  );
+  await setTitle(card, W, H, word);
   const total = Math.round(o.seconds * fps);
   await run(
     'ffmpeg',
@@ -601,52 +577,17 @@ async function title(o) {
       '-',
       '-filter_complex',
       '[0:v][1:v]overlay=format=auto',
-    ].concat(['-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', file(o, 'titled.mp4')]),
+    ].concat([...['-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', file(o, 'titled.mp4')]]),
     async (pipe) => {
+      let empty = null; // before the title begins every picture is the same: nothing
       for (let i = 0; i < total; i++) {
-        const png = await card.evaluate(
-          ([dt, start, y, text]) => {
-            const q = window.card,
-              { g, mark, all } = q,
-              u = q.t - start,
-              ease = (a, b) => {
-                const v = Math.min(1, Math.max(0, (u - a) / (b - a)));
-                return v * v * (3 - 2 * v);
-              };
-            q.t += dt;
-            g.clearRect(0, 0, all.width, all.height);
-            if (u >= 0) {
-              if (!q.up) {
-                q.up = true;
-                mark.riseTo(1, 1.6);
-              }
-              for (const [when, x] of [
-                [0.05, 0.3],
-                [1.5, 0.71],
-                [2.6, 0.24],
-              ])
-                if (u >= when && u - dt < when) mark.touch(x * all.width);
-              // the water below the line gets a little darker, so that the letters can be read in it
-              const shade = g.createLinearGradient(0, all.height * y, 0, all.height);
-              shade.addColorStop(0, `rgb(8 13 17 / ${0.5 * ease(0, 1)})`);
-              shade.addColorStop(1, `rgb(8 13 17 / ${0.34 * ease(0, 1)})`);
-              g.fillStyle = shade;
-              g.fillRect(0, all.height * y, all.width, all.height);
-              mark.reach = ease(0, 0.7);
-              mark.draw(dt);
-              g.drawImage(mark.canvas, 0, all.height * y - mark.above, all.width, mark.above + mark.below);
-              g.globalAlpha = ease(1.1, 1.9);
-              g.fillStyle = '#fff';
-              g.font = `500 ${Math.round(all.height * 0.04)}px Archivo`;
-              g.textAlign = 'center';
-              g.fillText(text ?? '', all.width / 2, all.height * (y + 0.215));
-              g.globalAlpha = 1;
-            }
-            return all.toDataURL('image/png').slice(22);
-          },
-          [1 / fps, from, line, below],
-        );
-        if (!pipe.write(Buffer.from(png, 'base64'))) await new Promise((r) => pipe.once('drain', r));
+        const u = i / fps - from,
+          png =
+            u < 0 && empty
+              ? empty
+              : Buffer.from(await card.evaluate(([dt, u, y, text]) => window.title(dt, u, y, text), [1 / fps, u, line, [below].flat()]), 'base64');
+        if (u < 0) empty = png;
+        if (!pipe.write(png)) await new Promise((r) => pipe.once('drain', r));
       }
       pipe.end();
     },

@@ -104,11 +104,11 @@
           { "wait": 14, "look": [204, 62.5, 84] }
         ]
       },
-      "seconds": 46,
+      "seconds": 48,
       "lit": 5,
       "time": 33.72,
       "ending": { "view": "title-cisterns", "at": 36.5, "glide": 4.0 },
-      "title": { "from": 38.6, "line": 0.606, "below": "Plays in your browser" }
+      "title": { "from": 38.0, "line": 0.64, "below": ["Play it in your browser", "barelyships.github.io/rainline"] }
     }
   ],
   "maxrate": "16M",
