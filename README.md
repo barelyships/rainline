@@ -2,7 +2,7 @@
 
 **A rooftop parkour game about rain. It runs in a browser tab: one HTML file, no downloads, no assets.**
 
-### [▶ Play it in your browser](https://barelyships.github.io/browsergametest/)
+### [▶ Play it in your browser](https://barelyships.github.io/rainline/)
 
 Or download `rainline.html` from the [latest release](https://github.com/barelyships/browsergametest/releases/latest) and open it: it is the whole game, and it needs no internet.
 A computer with a graphics card, a mouse and headphones are what it was made for.
