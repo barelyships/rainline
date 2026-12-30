@@ -18,6 +18,7 @@ Or just stand on a roof for a while and listen.
 
 | | |
 |---|---|
+| ![Falling towards the neon canal, just after the leap from a moving train](docs/images/leap.jpg) | ![Over the roofs of Lanternway, past the red letters of the Hotel Halcyon](docs/images/neon.jpg) |
 | ![The first roof in the rain, with the Spire behind it and a billboard mirrored in the wet tar](docs/images/roofs.jpg) | ![The Old Bridge in the rain](docs/images/bridge.jpg) |
 | ![The High Meadow: round islands of grass, and an oak full of lights](docs/images/meadow.jpg) | ![The Honeycomb with its crown lit and the spiral of glass around it](docs/images/crown.jpg) |
 
